@@ -1059,8 +1059,13 @@ const RS_DEFAULT = {
   prizes: [{ yen: 10, w: 12 }, { yen: 20, w: 4 }, { yen: 50, w: 2 }, { yen: 100, w: 1 }, { yen: 0, item: 'あめ 1こ', w: 10 }, { yen: 0, item: 'おとんぴんの ハグ（大当たり！）', w: 1 }, { yen: 0, item: 'ゲーム時間 5分 延長', w: 5 }, { yen: 50, item: 'おとんぴんの かたもみ 100回で 50円', w: 1 }],
   last: 100,
   monthCap: 1500, // D-052: 1人 1か月の お金の当たりの上限（円）。0 なら上限なし
-  omake: 'おとんぴんとの ハグ', // D-053: どの くじにも つく おまけ（画面では「（期間限定）」をつける）。'' なら なし
+  omake: 'おとんぴんとの ハグ', // D-053: どの くじにも つく おまけ。'' なら なし。D-054: 引く前には出さない（引いたあとだけ出す）
 };
+
+// D-054: 引く前の箱の中身に出さない当たり（ハグ）。引いたあとは ふつうに出す
+function rsHiddenBeforeDraw(prize) {
+  return !!prize && typeof prize.item === 'string' && prize.item.includes('ハグ');
+}
 
 // 当たりの演出の大きさ（D-053）: big（大当たり・100円以上・ラストワン）／mid（50円以上・品物）／small
 function rsPrizeTier(prize) {
@@ -3079,6 +3084,139 @@ function whyMoney(n) {
   return WHY_MONEY[n] ? { small: '1円玉', big: WHY_MONEY[n], n } : null;
 }
 
+// ---- src/logic/compare.js ----
+// compare.js — 単位くらべ クイズ（どっちが大きい？。D-055）。設計 §13.50
+// 問題はその場で作る。係数は units.js の指数からだけ作る（ここに換算の数を書かない）。
+// 数は「10倍した整数」（t）で持つ。比べるときは t × 10^指数 の整数で比べ、浮動小数は使わない。
+
+const CP_MAX_K = 4; // 2つの単位の指数の差の上限（数が大きくなりすぎないように）
+const CP_VERB = { 1: '長い', 2: '広い', 3: '多い' };
+const CP_SAME = { 1: '同じ 長さ', 2: '同じ 広さ', 3: '同じ かさ' };
+
+// 同じレベルの 2つの単位: [{ big, small, k }]（big の指数 ≧ small の指数、k は差）
+function cpPairs(level) {
+  const us = Object.keys(UNIT_LEVELS[level].units);
+  const out = [];
+  for (let i = 0; i < us.length; i++) {
+    for (let j = i + 1; j < us.length; j++) {
+      const ei = unitExp(level, us[i]);
+      const ej = unitExp(level, us[j]);
+      const k = Math.abs(ei - ej);
+      if (k > CP_MAX_K) continue;
+      out.push(ei >= ej ? { big: us[i], small: us[j], k } : { big: us[j], small: us[i], k });
+    }
+  }
+  return out;
+}
+
+// 量の大きさ（整数）: t × 10^指数
+function cpValue(level, x) {
+  return x.t * 10 ** unitExp(level, x.unit);
+}
+
+// a と b を比べる: 1（a が大きい）・0（同じ）・-1（b が大きい）
+function cpCompare(level, a, b) {
+  const va = cpValue(level, a);
+  const vb = cpValue(level, b);
+  return va > vb ? 1 : va < vb ? -1 : 0;
+}
+
+// 10倍した整数を 文字に（35 → "3.5"、30 → "3"）
+function cpNum(t) {
+  return t % 10 === 0 ? String(t / 10) : Math.floor(t / 10) + '.' + (t % 10);
+}
+function cpFmt(x) {
+  return cpNum(x.t) + ' ' + x.unit;
+}
+
+// 上から 2けただけ残して切り下げる（2345 → 2300）。整数
+function cpNice(n) {
+  let p = 1;
+  while (n / p >= 100) p *= 10;
+  return Math.floor(n / p) * p;
+}
+
+// 小さい単位の数 b（整数）を作る。conv は大きい単位の量を小さい単位に直した数（整数）
+function cpSmallB(rng, kind, aT, conv, k) {
+  if (kind === 'same') return conv;
+  if (kind === 'close') return conv + (rng.int(2) ? 1 : -1) * 10 ** (k - 1);
+  for (let tries = 0; tries < 8; tries++) {
+    if (kind === 'trap') {
+      // 量は小さいのに、数は大きい（b × 10 > aT）
+      const b = cpNice(Math.floor((conv * (2 + rng.int(7))) / 10));
+      if (b >= 1 && b < conv && b * 10 > aT) return b;
+    } else {
+      const b = cpNice(Math.floor((conv * (12 + rng.int(19))) / 10));
+      if (b > conv) return b;
+    }
+  }
+  return null;
+}
+
+// 1問を作る: { id, level, kind, text, hint, explain, options: [左, 右, 同じ], a（大きい単位の量）, b }
+function cpMakeQuestion(rng, levels) {
+  const level = levels[rng.int(levels.length)];
+  const pairs = cpPairs(level);
+  const pr = pairs[rng.int(pairs.length)];
+  // 大きい単位の数: 3割は小数第1位まで（1.1〜9.9）、ほかは 1〜9
+  const aT = rng.int(10) < 3 ? (() => { let t; do t = 11 + rng.int(89); while (t % 10 === 0); return t; })() : 10 * (1 + rng.int(9));
+  const a = { t: aT, unit: pr.big };
+  let kind;
+  let b;
+  if (pr.k === 0) {
+    // 1 kL ＝ 1 m³、1 cm³ ＝ 1 mL。同じか、数の違うもの
+    kind = rng.int(20) < 8 ? 'same' : 'diff';
+    let bT = aT;
+    if (kind === 'diff') {
+      const d = 10 * (1 + rng.int(3));
+      bT = aT > d && rng.int(2) ? aT - d : aT + d;
+    }
+    b = { t: bT, unit: pr.small };
+  } else {
+    const r = rng.int(20);
+    kind = r < 5 ? 'same' : r < 10 ? 'close' : r < 16 ? 'trap' : 'more';
+    const conv = (aT * 10 ** pr.k) / 10; // k ≧ 1 なので整数
+    let bn = cpSmallB(rng, kind, aT, conv, pr.k);
+    if (bn === null) {
+      kind = 'close';
+      bn = cpSmallB(rng, kind, aT, conv, pr.k);
+    }
+    b = { t: bn * 10, unit: pr.small };
+  }
+  const swap = rng.int(2) === 1;
+  const left = swap ? b : a;
+  const right = swap ? a : b;
+  const c = cpCompare(level, left, right);
+  const fa = cpFmt(a);
+  const fb = cpFmt(b);
+  const text = cpFmt(left) + ' と ' + cpFmt(right) + '、' + CP_VERB[level] + 'のは どっち？';
+  const hint = '単位を そろえよう。1 ' + pr.big + ' ＝ ' + 10 ** pr.k + ' ' + pr.small + '。';
+  const conv = { t: aT * 10 ** pr.k, unit: pr.small };
+  const fc = cpFmt(conv);
+  let explain = fa + ' ＝ ' + fc + '。';
+  if (c === 0) explain += 'だから ' + fa + ' と ' + fb + ' は ' + CP_SAME[level] + '。';
+  else explain += fc + ' と ' + fb + ' を 比べて、' + cpFmt(c > 0 ? left : right) + ' のほうが ' + CP_VERB[level] + '。';
+  const options = [
+    { label: cpFmt(left), correct: c > 0 },
+    { label: cpFmt(right), correct: c < 0 },
+    { label: '同じ', correct: c === 0 },
+  ];
+  return { id: text, level, kind, text, hint, explain, options, a, b };
+}
+
+// n問を作る（同じ文の問題を重ねない）
+function cpPick(rng, levels, n) {
+  const out = [];
+  const seen = new Set();
+  for (let tries = 0; out.length < n && tries < n * 20; tries++) {
+    const q = cpMakeQuestion(rng, levels);
+    if (seen.has(q.text)) continue;
+    seen.add(q.text);
+    out.push(q);
+  }
+  return out;
+}
+
 // ---- src/logic/anzan.js ----
 // anzan.js — 暗算トレーニング（D-046）。整数だけの問題（小数なし）を1回10問。設計 §13.46
 // 1: くり上がりのある たし算（2けた＋2けた、和は2けた）
@@ -3721,7 +3859,7 @@ function coWeekDone(p, today) {
 
 // ほかの練習（苦手復習・ドリル1・ドリル2・キロ・ミリ クイズ・文章題）は、それぞれ1日2回まで（D-037）。
 // 短い時間でできるので、ポイントの取りすぎを防ぐ。ドリルは 1 と 2 を別に数える。途中でやめた回は数えない（記録が残らないため）
-const CO_OTHER_MODES = ['review', 'drill', 'prefix', 'word', 'real', 'anzan']; // anzan は D-046（種類ごとに数える）
+const CO_OTHER_MODES = ['review', 'drill', 'prefix', 'word', 'real', 'anzan', 'cmp']; // anzan は D-046（種類ごとに数える）、cmp は D-055
 // D-045: ちょーじょ以外は3倍（6回）。ちょーじょは学年が上で解くのが速いので 2回のまま
 const CO_OTHER_DAILY_MAX = 6;
 const CO_OTHER_DAILY_MAX_BY = { p1: 2 };
@@ -3740,7 +3878,7 @@ function coRealLevels(p) {
   return [1, 2, 3].filter((lv) => lv === 1 || unitItems(lv).some((it) => items[it.key]));
 }
 
-globalThis.KR = { decMake, decShift, decToString, decFromString, decParseInput, decEquals, decDigits, decFromFraction, decGcd, UNIT_LEVELS, UNIT_PAIRS, unitExp, unitItemsAll, unitItems, unitItemByKey, unitLadder, rngCrypto, qPick, qShuffle, qAllowedTypes, qMakeS, qOpLabel, qApplyOp, qOptions, qMakeQuestion, qMakeDrill, qCheck, qFlowStart, qFlowHint, qFlowChoose, qFlowInput, qFlowRecord, qFlowFirstRecord, qFlowRetried, PG_STREAK_TO_DOWN, PG_RECENT_MAX, PG_CHECK_INTERVAL_DAYS, PG_SESSION_SIZE, PG_MAX_CHECKS, PG_SLIP_DAYS, PG_PROBE_MAX, pgToday, pgDaysBetween, pgNewItem, pgMastered, pgRecord, pgRecordProbe, pgPlace, pgMarks, pgIsCheckDue, pgWeight, pgPickNormal, pgMarkProbes, pgLevelProgress, pgEvents, pgNextStep, pgMasteredKeys, pgPickL4, pgL4Ready, pgL4Need, pgWeakKeys, pgPickReview, pgJumpKeys, pgPickJump, pgRecordJump, SLOT_SYMBOLS, SLOT_REEL, SLOT_REEL_RIGHT, SLOT_REVIEW_MULT, slotReviewBonus, SLOT_JUMP_MULT, slotJumpBonus, SLOT_DRILL_GIVES_SLOT, slotCompute, slotFormula, slotSpin, SLOT_THEMES, slotThemesFor, RS_DEFAULT, rsPrizeTier, rsOmake, RS_ITEM_MAX, rsPrizeLabel, RS_MAX_TICKETS, rsValidate, rsExpected, rsSig, rsNewBox, rsBoxEmpty, rsCurrentBox, rsMonthCap, rsCanDraw, rsDraw, SLOT_AN_REEL, slotAnzanReel, slotSpinAnzan, STORE_SCHEMA, STORE_KEY, STORE_KEY_BROKEN, STORE_KEY_BEFORE_IMPORT, STORE_KEY_LOCK, STORE_LOCK_TTL_MS, STORE_SESSIONS_MAX, STORE_UNDO_HOURS, STORE_PREFIX_KEY_RE, STORE_LOG_MAX, STORE_LOG_KINDS, STORE_BEST_MAX, STORE_DEFAULT_NAMES, STORE_RS_COST_DEFAULT, storeUpgrade, storeClone, storeInitial, storeValidate, storeLoad, storeLockAcquire, storeLockRelease, storeSave, storeProfile, storeSetItem, storeSetPrefix, storeApplyTime, storeApplyMemtest, storeApplyBonus, storeAddLog, storeSetRank, storeSetUnlocked, storeSetClock, storeSetWord, storeSetMeaning, storeAddDrill, storeApplySession, storeClearPending, storeExchange, storeRsCost, storeSetRsCost, storeRewardSlot, storeSetRewardSlot, storeMonthYen, storeRsMaxYen, storeSpinReward, storeSetRewards, storeRename, storeSetTheme, storeResetProfile, storeResetAll, storeMarkExported, storeExportText, storeParseImport, storeImportSummary, storeBackupBeforeImport, storeReadBeforeImport, storeClearBeforeImport, storeAdoptImported, storeSetAnzanBest, CHARA_LIST, CHARA_MOODS, CHARA_LINES, charaLine, charaForLevel, charaSvg, charaLiterSvg, AV_MOODS, AV_IDS, avatarSvg, avMoodFromResult, avMood, avIsFirst, PREFIXES, PREFIX_KINDS, PREFIX_BOX_MAX, prefixById, prefixKeys, prefixFactorLabel, prefixMakeQuestion, prefixRecord, prefixLearned, prefixPick, prefixTableHtml, MN_DONE_BOX, MEANING, mnById, mnForLevel, mnMakeQuestion, mnRecord, mnDone, mnNextFor, mnLevelDone, WD_DONE_BOX, WORD, wdById, wdMakeQuestion, wdRecord, wdDone, wdKeysFor, wdPick, REAL, realById, realPick, realMakeQuestion, whyChain, whyFactor, whyMoney, AN_KINDS, AN_SESSION_SIZE, anMakeQuestion, anMakeSet, anCheck, CK_FACTORS, CK_SESSION_SIZE, CK_MAX_CHECKS, CK_ITEMS, ckById, ckOpLabel, ckOptions, ckMakeQuestion, ckFlowStart, ckFlowHint, ckFlowChoose, ckFlowInput, ckFlowRecord, ckFirstRecord, ckPick, ckHasWork, ckPickLabel, MT_POINTS, MT_MIN_MASTERED, MT_LOGIN_BONUS, MT_WEEK_STAMPS, MT_WEEK_BONUS, mtPoints, mtCandidates, mtAvailable, mtDoneToday, mtPick, mtWeekStart, mtWeekStamps, mtDueBonuses, TC_SECONDS, TC_DAILY_MAX, TC_UNLOCK_MASTERED, TC_WRONG_SHOW_MS, tcMakeQuestion, tcPoints, tcScore, tcCountToday, tcPointsFromScore, tcPointsFor, tcReady, coClockCleared, coClockMastered, coWordLevels, coLevelCleared, CO_RECENT_DAYS, CO_ERR_MIN, coRecentErrors, coLevelHasWork, coL4Available, coTimeAvailable, coRecommend, coSessionEvents, CO_RANKS, coRankStats, coRankIndex, coCheckWaiting, coLevelStages, CO_WEEK_KINDS, coWeekDone, CO_OTHER_MODES, CO_OTHER_DAILY_MAX, CO_OTHER_DAILY_MAX_BY, coOtherMax, coOtherLeft, coRealLevels };
+globalThis.KR = { decMake, decShift, decToString, decFromString, decParseInput, decEquals, decDigits, decFromFraction, decGcd, UNIT_LEVELS, UNIT_PAIRS, unitExp, unitItemsAll, unitItems, unitItemByKey, unitLadder, rngCrypto, qPick, qShuffle, qAllowedTypes, qMakeS, qOpLabel, qApplyOp, qOptions, qMakeQuestion, qMakeDrill, qCheck, qFlowStart, qFlowHint, qFlowChoose, qFlowInput, qFlowRecord, qFlowFirstRecord, qFlowRetried, PG_STREAK_TO_DOWN, PG_RECENT_MAX, PG_CHECK_INTERVAL_DAYS, PG_SESSION_SIZE, PG_MAX_CHECKS, PG_SLIP_DAYS, PG_PROBE_MAX, pgToday, pgDaysBetween, pgNewItem, pgMastered, pgRecord, pgRecordProbe, pgPlace, pgMarks, pgIsCheckDue, pgWeight, pgPickNormal, pgMarkProbes, pgLevelProgress, pgEvents, pgNextStep, pgMasteredKeys, pgPickL4, pgL4Ready, pgL4Need, pgWeakKeys, pgPickReview, pgJumpKeys, pgPickJump, pgRecordJump, SLOT_SYMBOLS, SLOT_REEL, SLOT_REEL_RIGHT, SLOT_REVIEW_MULT, slotReviewBonus, SLOT_JUMP_MULT, slotJumpBonus, SLOT_DRILL_GIVES_SLOT, slotCompute, slotFormula, slotSpin, SLOT_THEMES, slotThemesFor, RS_DEFAULT, rsHiddenBeforeDraw, rsPrizeTier, rsOmake, RS_ITEM_MAX, rsPrizeLabel, RS_MAX_TICKETS, rsValidate, rsExpected, rsSig, rsNewBox, rsBoxEmpty, rsCurrentBox, rsMonthCap, rsCanDraw, rsDraw, SLOT_AN_REEL, slotAnzanReel, slotSpinAnzan, STORE_SCHEMA, STORE_KEY, STORE_KEY_BROKEN, STORE_KEY_BEFORE_IMPORT, STORE_KEY_LOCK, STORE_LOCK_TTL_MS, STORE_SESSIONS_MAX, STORE_UNDO_HOURS, STORE_PREFIX_KEY_RE, STORE_LOG_MAX, STORE_LOG_KINDS, STORE_BEST_MAX, STORE_DEFAULT_NAMES, STORE_RS_COST_DEFAULT, storeUpgrade, storeClone, storeInitial, storeValidate, storeLoad, storeLockAcquire, storeLockRelease, storeSave, storeProfile, storeSetItem, storeSetPrefix, storeApplyTime, storeApplyMemtest, storeApplyBonus, storeAddLog, storeSetRank, storeSetUnlocked, storeSetClock, storeSetWord, storeSetMeaning, storeAddDrill, storeApplySession, storeClearPending, storeExchange, storeRsCost, storeSetRsCost, storeRewardSlot, storeSetRewardSlot, storeMonthYen, storeRsMaxYen, storeSpinReward, storeSetRewards, storeRename, storeSetTheme, storeResetProfile, storeResetAll, storeMarkExported, storeExportText, storeParseImport, storeImportSummary, storeBackupBeforeImport, storeReadBeforeImport, storeClearBeforeImport, storeAdoptImported, storeSetAnzanBest, CHARA_LIST, CHARA_MOODS, CHARA_LINES, charaLine, charaForLevel, charaSvg, charaLiterSvg, AV_MOODS, AV_IDS, avatarSvg, avMoodFromResult, avMood, avIsFirst, PREFIXES, PREFIX_KINDS, PREFIX_BOX_MAX, prefixById, prefixKeys, prefixFactorLabel, prefixMakeQuestion, prefixRecord, prefixLearned, prefixPick, prefixTableHtml, MN_DONE_BOX, MEANING, mnById, mnForLevel, mnMakeQuestion, mnRecord, mnDone, mnNextFor, mnLevelDone, WD_DONE_BOX, WORD, wdById, wdMakeQuestion, wdRecord, wdDone, wdKeysFor, wdPick, REAL, realById, realPick, realMakeQuestion, whyChain, whyFactor, whyMoney, CP_MAX_K, cpPairs, cpCompare, cpNum, cpFmt, cpMakeQuestion, cpPick, AN_KINDS, AN_SESSION_SIZE, anMakeQuestion, anMakeSet, anCheck, CK_FACTORS, CK_SESSION_SIZE, CK_MAX_CHECKS, CK_ITEMS, ckById, ckOpLabel, ckOptions, ckMakeQuestion, ckFlowStart, ckFlowHint, ckFlowChoose, ckFlowInput, ckFlowRecord, ckFirstRecord, ckPick, ckHasWork, ckPickLabel, MT_POINTS, MT_MIN_MASTERED, MT_LOGIN_BONUS, MT_WEEK_STAMPS, MT_WEEK_BONUS, mtPoints, mtCandidates, mtAvailable, mtDoneToday, mtPick, mtWeekStart, mtWeekStamps, mtDueBonuses, TC_SECONDS, TC_DAILY_MAX, TC_UNLOCK_MASTERED, TC_WRONG_SHOW_MS, tcMakeQuestion, tcPoints, tcScore, tcCountToday, tcPointsFromScore, tcPointsFor, tcReady, coClockCleared, coClockMastered, coWordLevels, coLevelCleared, CO_RECENT_DAYS, CO_ERR_MIN, coRecentErrors, coLevelHasWork, coL4Available, coTimeAvailable, coRecommend, coSessionEvents, CO_RANKS, coRankStats, coRankIndex, coCheckWaiting, coLevelStages, CO_WEEK_KINDS, coWeekDone, CO_OTHER_MODES, CO_OTHER_DAILY_MAX, CO_OTHER_DAILY_MAX_BY, coOtherMax, coOtherLeft, coRealLevels };
 if (typeof document !== 'undefined') {
 // ---- src/ui/app.js ----
 // ui/app.js — 画面の描画とイベント。logic の関数は同じスコープに連結されている（build.mjs）。設計 §9
@@ -4149,6 +4287,7 @@ function uiHome() {
   const wdn = WORD.filter((w) => wdDone((p.word || {})[w.id])).length;
   h += '<button data-act="start" data-mode="word"' + (wl.length ? oDis('word') : ' disabled') + '>文章題<br><span class="muted">' + (wl.length ? '解けた ' + wdn + ' / ' + WORD.length : 'レベル1で できた を 4個にしよう') + '</span>' + (wl.length ? oNote('word') : '') + '</button>';
   h += '<button data-act="start" data-mode="real"' + oDis('real') + '>身近なもの クイズ<br><span class="muted">ベッド・テニスコート・牛乳パック</span>' + oNote('real') + '</button>';
+  h += '<button data-act="start" data-mode="cmp"' + oDis('cmp') + '>単位くらべ<br><span class="muted">どっちが 大きい？</span>' + oNote('cmp') + '</button>'; // D-055
   h += '<button data-act="whyopen">どうして × ・ ÷ ？<br><span class="muted">単位を直すときの考え方</span></button>';
   h += '<button data-act="rewards">ごほうび</button>';
   h += '</div>';
@@ -4198,6 +4337,7 @@ function uiStart(mode, level, fromRec) {
   else if (mode === 'jump') list = pgPickJump(uiRng, p.items, level);
   else if (mode === 'word') list = wdPick(uiRng, p.word, coWordLevels(p), PG_SESSION_SIZE);
   else if (mode === 'real') list = realPick(uiRng, coRealLevels(p), PG_SESSION_SIZE).map((id) => ({ key: 'rl:' + id, isMeaning: true, isReal: true, isCheck: false, isProbe: false })); // 身近なもの クイズ（D-040）
+  else if (mode === 'cmp') list = cpPick(uiRng, coRealLevels(p), PG_SESSION_SIZE).map((q) => ({ key: 'cp:', q, isMeaning: true, isReal: true, isCmp: true, isCheck: false, isProbe: false })); // 単位くらべ（D-055）
   else if (mode === 'clock') list = ckPick(uiRng, p.clock, today);
   else if (mode === 'memtest') list = mtDoneToday(p.sessions, today) ? [] : mtPick(uiRng, p.items, p.clock, today);
   else if (mode === 'anzan') list = Array.from({ length: AN_SESSION_SIZE }, () => ({ key: 'anzan', isCheck: false })); // D-046
@@ -4221,6 +4361,7 @@ function uiNextQ() {
   const entry = pl.list[pl.idx];
   pl.isMeaning = !!entry.isMeaning;
   pl.isReal = !!entry.isReal;
+  pl.isCmp = !!entry.isCmp;
   pl.why = false;
   pl.isWord = !!entry.isWord;
   pl.isClock = !!entry.isClock;
@@ -4244,7 +4385,7 @@ function uiNextQ() {
     return;
   }
   if (pl.isMeaning) {
-    pl.q = pl.isReal ? realMakeQuestion(uiRng, entry.key.slice(3)) : mnMakeQuestion(uiRng, entry.key.slice(3));
+    pl.q = pl.isCmp ? entry.q : pl.isReal ? realMakeQuestion(uiRng, entry.key.slice(3)) : mnMakeQuestion(uiRng, entry.key.slice(3));
     pl.flow = null;
     pl.drillHint = false;
     pl.pf = { disabled: [], wrongs: 0, done: false, lastWrong: null };
@@ -4740,7 +4881,7 @@ function uiMeaning() {
   const pl = uiS.play;
   const q = pl.q;
   const pf = pl.pf;
-  let h = '<p>' + (pl.isReal ? '身近なもの クイズ' : '単位の意味') + '</p><div class="qtext">' + uiEsc(q.text) + '</div><div class="options">';
+  let h = '<p>' + (pl.isCmp ? '単位くらべ' : pl.isReal ? '身近なもの クイズ' : '単位の意味') + '</p><div class="qtext">' + uiEsc(q.text) + '</div><div class="options">';
   q.options.forEach((o, i) => {
     const dis = pf.disabled.includes(i) || (pf.done && !o.correct);
     h += '<button data-act="choose" data-i="' + i + '"' + (dis ? ' disabled' : '') + (pf.done && o.correct ? ' class="primary"' : '') + '><span class="key">' + (i + 1) + '</span>' + (uiShapeOption(o.label) || uiEsc(o.label)) + '</button>';
@@ -5190,7 +5331,7 @@ function uiRewards() {
   const maxYen = storeRsMaxYen(uiS.data, uiS.pid, uiNowIso());
   const canDraw = rsCanDraw(rs, p.rbox, maxYen);
   h += '<div class="card rs"><h3>ごほうびくじ（1回 ' + rsCost + ' ポイント）</h3>';
-  if (rsOmake(rs)) h += '<p class="omake">いまだけ！ どの くじにも おまけ: <b>' + uiEsc(rsOmake(rs)) + '</b><span class="omake-tag">期間限定</span></p>'; // D-053
+  if (rsOmake(rs)) h += '<p class="fb info omake-end">お知らせ: 期間限定の おまけ「' + uiEsc(rsOmake(rs)) + '」は <b>おわりました</b>。</p>'; // D-054
   h += uiBoxHtml(rs, rsCurrentBox(rs, p.rbox));
   if (maxYen !== null) {
     h += '<p class="muted">今月の お金の当たり: あと <b>' + maxYen + '円</b>（1か月 ' + rsMonthCap(rs) + '円まで）</p>';
@@ -5245,11 +5386,11 @@ function uiCelebrate(tier) {
   return h + '</div><div class="win-banner win-mid" aria-hidden="true"><div class="midwin">当たり！</div></div>';
 }
 
-// おまけ（期間限定）の絵: 自分のキャラと おとんぴんが ハートで ハグ
+// おまけの絵: 自分のキャラと おとんぴんが ハートで ハグ（D-054: 期間限定の札は出さない）
 function uiOmakeHtml(name) {
   const p = uiProfile();
   const me = p && AV_IDS.includes(p.id) && p.id !== 'p5' ? avatarSvg(p.id, 'star', 64) : '';
-  let h = '<div class="omake omake-big"><div class="omake-tag big-tag">期間限定</div>';
+  let h = '<div class="omake omake-big">';
   h += '<div class="omake-hug">' + me + '<svg class="heart" viewBox="0 0 40 36" width="40" height="36" aria-hidden="true"><path d="M20 34 C 4 22 0 14 6 7 C 11 1 18 3 20 9 C 22 3 29 1 34 7 C 40 14 36 22 20 34 Z" fill="#ff5c8a"/></svg>' + avatarSvg('p5', 'star', 64) + '</div>';
   return h + '<p>＋ おまけ: <b>' + uiEsc(name) + '</b></p></div>';
 }
@@ -5259,6 +5400,7 @@ function uiBoxHtml(rs, box) {
   const n = box.left.reduce((s, x) => s + x, 0) + (box.last ? 1 : 0);
   let h = '<p>箱 ' + box.no + ' 番目・残り <b>' + n + '</b> 枚</p><div class="box-left">';
   rs.prizes.forEach((x, i) => {
+    if (rsHiddenBeforeDraw(x)) return; // D-054: ハグは引くまで見せない
     h += '<span class="chip' + (box.left[i] ? '' : ' gone') + '">' + uiEsc(rsPrizeLabel(x)) + ' × ' + box.left[i] + '</span>';
   });
   if (rs.last > 0) h += '<span class="chip last' + (box.last ? '' : ' gone') + '">ラストワン ' + rs.last + '円' + (box.last ? '' : '（出た）') + '</span>';
@@ -5359,7 +5501,7 @@ function uiAdult() {
     h += '<div class="row">当たり' + (i + 1) + ': <input type="number" id="rs-yen-' + i + '" value="' + x.yen + '" min="0" step="1"> 円・名前 <input type="text" id="rs-item-' + i + '" value="' + uiEsc(x.item || '') + '" maxlength="' + RS_ITEM_MAX + '" placeholder="例: あめ 1こ"> × <input type="number" id="rs-w-' + i + '" value="' + x.w + '" min="1" step="1"> 枚</div>';
   }
   h += '<div class="row">ラストワン（最後の 1枚）: <input type="number" id="rs-last" value="' + (rs.last || 0) + '" min="0" step="1"> 円（0 なら なし）</div>';
-  h += '<div class="row">どの くじにも つく おまけ: <input type="text" id="rs-omake" value="' + uiEsc(rsOmake(rs)) + '" maxlength="' + RS_ITEM_MAX + '"> （空なら なし。画面では「期間限定」と出る）</div>';
+  h += '<div class="row">どの くじにも つく おまけ: <input type="text" id="rs-omake" value="' + uiEsc(rsOmake(rs)) + '" maxlength="' + RS_ITEM_MAX + '"> （空なら なし。くじを引いたあとだけ出る。引く前の画面と 箱の中身には ハグを出さない）</div>';
   h += '<div class="row">1人 1か月の お金の上限: <input type="number" id="rs-cap" value="' + rsMonthCap(rs) + '" min="0" step="1"> 円（0 なら 上限なし。届いたら、その月は品物の札だけ）</div>';
   // メンバーごとの 1回のポイント（D-043）。空なら上の「1回」の値
   h += '<p><b>メンバーごとの 1回のポイント</b>（空なら上の値）</p>';
