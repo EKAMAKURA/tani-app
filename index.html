@@ -150,6 +150,20 @@ table.place td.lab { border: none; font-size: 18px; text-align: right; width: au
   .confetti, .win-banner .burst, .bigwin, .midwin, .reel-big, .omake-hug .heart { animation: none; }
   .confetti { display: none; }
 }
+/* できることリスト・今日の1つ（D-056） */
+.skills-btn { width: 100%; }
+.card.grow { border-color: #3bb5a0; }
+.sk-list { list-style: none; padding: 0; margin: 6px 0 0; }
+.sk-list li { display: flex; align-items: center; gap: 8px; padding: 6px 4px; border-bottom: 1px solid var(--line); }
+.sk-mark { flex: none; width: 1.4em; text-align: center; font-weight: bold; color: #2e8b57; }
+.sk-text { flex: 1; min-width: 0; }
+.sk-tag { flex: none; font-size: .8em; padding: 1px 8px; border-radius: 999px; background: #eee; color: #555; }
+.sk-done .sk-tag { background: #d9f2e3; color: #1f6b43; }
+.sk-near .sk-tag { background: #fff1c9; color: #7a5a12; }
+.sk-todo .sk-text { color: var(--muted, #888); }
+.hl-card { display: flex; align-items: center; gap: 12px; margin: 10px 0; padding: 12px 14px; border: 3px solid #f5c242; border-radius: 16px; background: #fff8e1; }
+.hl-tag { display: inline-block; font-size: .85em; font-weight: bold; color: #fff; background: #e0533b; border-radius: 999px; padding: 1px 10px; }
+.hl-text { margin-top: 4px; font-size: 1.15em; font-weight: bold; }
 .chara-row { display: flex; justify-content: center; gap: 18px; margin: 4px 0 8px; }
 .chara-cheer { animation: chara-hop .6s ease-in-out infinite alternate; }
 @media (prefers-reduced-motion: reduce) { .chara-cheer { animation: none; } }
@@ -1220,7 +1234,7 @@ const STORE_PREFIX_KEY_RE = /^(k|h|da|d|c|m):(n2f|f2n|sym)$/;
 
 // rev4 の任意の項目（設計 §13.9）
 const STORE_LOG_MAX = 300;
-const STORE_LOG_KINDS = ['nofig', 'direct', 'mastered', 'overcome', 'clear', 'prefix', 'unlock', 'daily', 'rank', 'jump', 'meaning', 'word', 'clockclear'];
+const STORE_LOG_KINDS = ['nofig', 'direct', 'mastered', 'overcome', 'clear', 'prefix', 'unlock', 'daily', 'rank', 'jump', 'meaning', 'word', 'clockclear', 'conquer'];
 const STORE_BEST_MAX = 100000;
 
 const STORE_DEFAULT_NAMES = [
@@ -1284,7 +1298,8 @@ const isIntIn = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
 
 function storeBadPending(x) {
   return !isObj(x) || typeof x.sessionId !== 'string' || !isIntIn(x.correct, 0, 10) || !isIntIn(x.n, 1, 10)
-    || !isIntIn(x.mid, 0, 6) || !isIntIn(x.right, 0, 6) || !isInt0(x.points) || typeof x.formula !== 'string'
+    // 目の番号は SLOT_SYMBOLS の数まで（D-038 で 1.5・3 を足したのに 0〜6 のままだった不具合を D-057 で直した）
+    || !isIntIn(x.mid, 0, SLOT_SYMBOLS.length - 1) || !isIntIn(x.right, 0, SLOT_SYMBOLS.length - 1) || !isInt0(x.points) || typeof x.formula !== 'string'
     || !isInt0(x.totalBefore) || !isInt0(x.retried);
 }
 
@@ -1350,6 +1365,9 @@ function storeValidate(d) {
       if (p.rsCostSet !== undefined && typeof p.rsCostSet !== 'boolean') w('rsCostSet が不正');
       // anzan は任意（D-046。暗算トレーニングの自己ベスト。キーは種類 1〜5、best はミリ秒）
       if (p.anzan !== undefined && (!isObj(p.anzan) || Object.entries(p.anzan).some(([k, v]) => !/^[1-5]$/.test(k) || !isObj(v) || !isIntIn(v.best, 1, 3600000)))) w('anzan が不正');
+      // stat は任意（D-056。成長の要約）。q: { キー: [日付, 正誤] }、d: { 日付: { 分野: [4つの整数] } }
+      if (p.stat !== undefined && (!isObj(p.stat) || (p.stat.q !== undefined && (!isObj(p.stat.q) || Object.values(p.stat.q).some((v) => !Array.isArray(v) || v.length !== 2 || typeof v[0] !== 'string' || !isDate(v[0]) || typeof v[1] !== 'boolean')))
+        || (p.stat.d !== undefined && (!isObj(p.stat.d) || Object.entries(p.stat.d).some(([k, v]) => !isDate(k) || !isObj(v) || Object.values(v).some((c) => !Array.isArray(c) || c.length !== 4 || c.some((x) => !isInt0(x)))))))) w('stat が不正');
       // rbox は任意（D-018。くじの箱）
       if (p.rbox !== undefined && (!isObj(p.rbox) || !Number.isInteger(p.rbox.no) || p.rbox.no < 1 || !Array.isArray(p.rbox.left)
         || p.rbox.left.some((n) => !isInt0(n)) || typeof p.rbox.last !== 'boolean' || typeof p.rbox.sig !== 'string')) w('rbox が不正');
@@ -1796,6 +1814,13 @@ function storeSetAnzanBest(data, pid, kind, ms) {
     p.anzan = { ...(p.anzan || {}), [kind]: { best: ms } };
   });
   return { data: d, newBest: true, best: ms };
+}
+
+// 成長の要約を置きかえる（D-056。growth.js の grRecord の結果）
+function storeSetStat(data, pid, stat) {
+  return storeWithProfile(data, pid, (p) => {
+    p.stat = stat;
+  });
 }
 
 // ---- src/logic/chara.js ----
@@ -3318,6 +3343,170 @@ function anCheck(input, answer) {
   return String(Number(s)) === String(answer) ? 'ok' : 'ng';
 }
 
+// ---- src/logic/answers.js ----
+// answers.js — 解答の記録（v6 P1。D-056）。設計 §13.51
+// 1件の形を作る・CSV にする・消す件数を決める。保存（IndexedDB）は ui 側。ここは純粋な関数だけ。
+
+const AL_MAX_PER = 20000; // 1人の上限（件）
+const AL_MS_MAX = 600000; // 1回の答えの時間の上限（10分）
+
+const str = (v, max) => (v === null || v === undefined ? null : String(v).slice(0, max || 80));
+const clampMs = (ms) => (Number.isFinite(ms) ? Math.max(0, Math.min(AL_MS_MAX, Math.round(ms))) : null);
+
+// 問題の鍵（同じ問題を あとで見分けるため）。kind は ゲームの種類、id はその中の見分け
+function alQKey(kind, id) {
+  const P = { unit: 'u:', meaning: 'mn:', real: 'rl:', cmp: 'cp:', prefix: 'pf:', word: 'wd:', clock: 'ck:', drill: 'dr:', anzan: 'an:', time: 'tc:' };
+  if (!P[kind]) throw new Error('alQKey: 種類が不正 ' + kind);
+  return P[kind] + String(id);
+}
+
+// 解答 1件
+function alAttempt(o) {
+  if (!o || typeof o.pid !== 'string' || typeof o.qk !== 'string' || typeof o.ok !== 'boolean') throw new Error('alAttempt: 必要な値がない');
+  return {
+    ty: 'a', t: o.t, pid: o.pid, sid: str(o.sid, 60), m: str(o.m, 20), lv: Number.isInteger(o.lv) ? o.lv : null,
+    qk: str(o.qk, 120), q: str(o.q, 120), st: str(o.st, 10), n: Number.isInteger(o.n) && o.n > 0 ? o.n : 1, ok: o.ok,
+    ms: clampMs(o.ms), ans: str(o.ans, 60), ex: str(o.ex, 60), et: str(o.et, 20), h: !!o.h,
+  };
+}
+
+// 回の出来事 1件
+const AL_EVENTS = ['start', 'end', 'quit', 'hide', 'show'];
+function alSession(o) {
+  if (!o || typeof o.pid !== 'string' || !AL_EVENTS.includes(o.ev)) throw new Error('alSession: 値が不正');
+  return {
+    ty: 's', t: o.t, pid: o.pid, sid: str(o.sid, 60), ev: o.ev, m: str(o.m, 20), lv: Number.isInteger(o.lv) ? o.lv : null,
+    i: Number.isInteger(o.i) ? o.i : null, nq: Number.isInteger(o.nq) ? o.nq : null,
+  };
+}
+
+// 上限をこえた分の件数（古いものから消す）
+function alPruneCount(count, max) {
+  const m = max || AL_MAX_PER;
+  return count > m ? count - m : 0;
+}
+
+// CSV（Excel で開けるように BOM をつけ、改行は CRLF）。names は { pid: 呼び名 }
+const AL_CSV_COLS = ['日時', 'メンバー', '種類', '回のid', 'ゲーム', 'レベル', '問題のキー', '問題', '段階', '何回目', '正誤', '時間ms', '答え', '正解', '誤りの型', 'ヒント', '出来事', '何問目', '問題数'];
+function csvCell(v) {
+  if (v === null || v === undefined) return '';
+  const s = String(v);
+  return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+}
+function csvTime(t) {
+  const d = new Date(t);
+  if (Number.isNaN(d.getTime())) return '';
+  const p = (n) => String(n).padStart(2, '0');
+  return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+}
+function alCsv(recs, names) {
+  const rows = [AL_CSV_COLS.map(csvCell).join(',')];
+  for (const r of recs || []) {
+    const who = (names && names[r.pid]) || r.pid;
+    const row = r.ty === 'a'
+      ? [csvTime(r.t), who, '解答', r.sid, r.m, r.lv, r.qk, r.q, r.st, r.n, r.ok ? '正解' : 'まちがい', r.ms, r.ans, r.ex, r.et, r.h ? 'あり' : '', '', '', '']
+      : [csvTime(r.t), who, '回', r.sid, r.m, r.lv, '', '', '', '', '', '', '', '', '', '', r.ev, r.i, r.nq];
+    rows.push(row.map(csvCell).join(','));
+  }
+  return '﻿' + rows.join('\r\n') + '\r\n';
+}
+
+// ---- src/logic/growth.js ----
+// growth.js — 成長の要約・克服・過去の自分との比較（v6 P2。D-056）。設計 §13.52
+// profile.stat = { q: { qk: [日付, 正誤] }, d: { 日付: { 分野: [n, 正解, 正解の時間の合計 ms, 時間のある正解の数] } } }
+// 1回目の答えだけを数える（呼ぶ側で そうする）。数は整数で計算する。
+
+const GR_Q_MAX = 1500; // 問題ごとの「最後の1回目の答え」の上限
+const GR_D_MAX = 120; // 日ごとの集計を残す日数
+const GR_FIRST_DAYS = 5; // 「はじめのころ」の日数（記録のある日）
+const GR_RECENT_DAYS = 7; // 「さいきん」の日数（今日を含む）
+const GR_MIN_N = 10; // 比べるのに必要な1回目の答えの数
+const GR_ACC_UP = 10; // 正答率が何ポイント上がったら「良くなった」
+const GR_TIME_DOWN = 15; // 平均時間が何% 短くなったら「良くなった」
+
+const GR_GROUP_NAMES = {
+  conv1: '長さ（レベル1）', conv2: '面積（レベル2）', conv3: '体積・かさ（レベル3）', clock: '時間', prefix: 'キロ・ミリ',
+  meaning: '単位の意味', word: '文章題', real: '身近なもの', cmp: '単位くらべ', drill: 'かけ算・わり算ドリル',
+  an1: '暗算 たし算', an2: '暗算 ひき算', an3: '暗算 かけ算', an4: '暗算 わり算', an5: '暗算 2けた', time: 'タイムチャレンジ',
+};
+
+// 問題のキー（answers.js の alQKey）から分野
+function grGroup(qk) {
+  const s = String(qk || '');
+  if (s.startsWith('u:')) {
+    const lv = s.charAt(2);
+    return ['1', '2', '3'].includes(lv) ? 'conv' + lv : null;
+  }
+  if (s.startsWith('an:')) {
+    const k = s.charAt(3);
+    return ['1', '2', '3', '4', '5'].includes(k) ? 'an' + k : null;
+  }
+  const P = { 'ck:': 'clock', 'pf:': 'prefix', 'mn:': 'meaning', 'wd:': 'word', 'rl:': 'real', 'cp:': 'cmp', 'dr:': 'drill', 'tc:': 'time' };
+  for (const [k, g] of Object.entries(P)) if (s.startsWith(k)) return g;
+  return null;
+}
+
+// 1回目の答えを1つ足す。返す: { stat, conquer }。克服 ＝ 正解・ヒントなし・前の1回目の答えが 別の日の まちがい
+function grRecord(stat, qk, ok, ms, today, hint) {
+  const q = { ...((stat && stat.q) || {}) };
+  const d = { ...((stat && stat.d) || {}) };
+  const prev = q[qk];
+  const conquer = !!(ok && !hint && Array.isArray(prev) && prev[1] === false && prev[0] < today);
+  q[qk] = [today, !!ok];
+  const keys = Object.keys(q);
+  if (keys.length > GR_Q_MAX) {
+    keys.sort((a, b) => (q[a][0] < q[b][0] ? -1 : q[a][0] > q[b][0] ? 1 : 0));
+    for (const k of keys.slice(0, keys.length - GR_Q_MAX)) delete q[k];
+  }
+  const g = grGroup(qk);
+  if (g) {
+    const day = { ...(d[today] || {}) };
+    const c = day[g] ? day[g].slice() : [0, 0, 0, 0];
+    c[0] += 1;
+    if (ok) {
+      c[1] += 1;
+      if (Number.isInteger(ms) && ms >= 0) {
+        c[2] += ms;
+        c[3] += 1;
+      }
+    }
+    day[g] = c;
+    d[today] = day;
+    const days = Object.keys(d).sort();
+    for (const k of days.slice(0, Math.max(0, days.length - GR_D_MAX))) delete d[k];
+  }
+  return { stat: { q, d }, conquer };
+}
+
+// 分野ごとに「はじめのころ」と「さいきん」を比べ、良くなったものだけ返す。
+// 返す: [{ g, name, kind: 'acc'|'time', from, to }]（acc は %、time は 1問の秒を 10倍した整数）
+function grCompare(d, today) {
+  const out = [];
+  const days = Object.keys(d || {}).sort();
+  const groups = new Set();
+  for (const k of days) for (const g of Object.keys(d[k])) groups.add(g);
+  for (const g of [...groups].sort()) {
+    const has = days.filter((k) => d[k][g] && d[k][g][0] > 0);
+    // はじめのころ ＝「さいきん」より前の、記録のある最初の 5日
+    const recent = has.filter((k) => {
+      const n = pgDaysBetween(k, today);
+      return n >= 0 && n < GR_RECENT_DAYS;
+    });
+    const first = has.filter((k) => pgDaysBetween(k, today) >= GR_RECENT_DAYS).slice(0, GR_FIRST_DAYS);
+    if (!first.length || !recent.length || first[first.length - 1] >= recent[0]) continue; // 重なるときは比べない
+    const sum = (list) => list.reduce((a, k) => a.map((v, i) => v + d[k][g][i]), [0, 0, 0, 0]);
+    const F = sum(first);
+    const R = sum(recent);
+    if (F[0] >= GR_MIN_N && R[0] >= GR_MIN_N && (R[1] * F[0] - F[1] * R[0]) * 100 >= GR_ACC_UP * F[0] * R[0]) {
+      out.push({ g, name: GR_GROUP_NAMES[g] || g, kind: 'acc', from: Math.round((F[1] * 100) / F[0]), to: Math.round((R[1] * 100) / R[0]) });
+    }
+    if (F[3] >= GR_MIN_N && R[3] >= GR_MIN_N && R[2] * F[3] * 100 <= F[2] * R[3] * (100 - GR_TIME_DOWN)) {
+      out.push({ g, name: GR_GROUP_NAMES[g] || g, kind: 'time', from: Math.round(F[2] / F[3] / 100), to: Math.round(R[2] / R[3] / 100) });
+    }
+  }
+  return out;
+}
+
 // ---- src/logic/clock.js ----
 // clock.js — じかん の セクション（秒・分・時間・日、時刻と時間）。設計 §13.20、D-016
 // 倍率は 10 のべき乗ではない。ここ（CK_FACTORS）に1か所だけ置き、テストで独立した正解表と照合する。答えはすべて整数。
@@ -3878,7 +4067,84 @@ function coRealLevels(p) {
   return [1, 2, 3].filter((lv) => lv === 1 || unitItems(lv).some((it) => items[it.key]));
 }
 
-globalThis.KR = { decMake, decShift, decToString, decFromString, decParseInput, decEquals, decDigits, decFromFraction, decGcd, UNIT_LEVELS, UNIT_PAIRS, unitExp, unitItemsAll, unitItems, unitItemByKey, unitLadder, rngCrypto, qPick, qShuffle, qAllowedTypes, qMakeS, qOpLabel, qApplyOp, qOptions, qMakeQuestion, qMakeDrill, qCheck, qFlowStart, qFlowHint, qFlowChoose, qFlowInput, qFlowRecord, qFlowFirstRecord, qFlowRetried, PG_STREAK_TO_DOWN, PG_RECENT_MAX, PG_CHECK_INTERVAL_DAYS, PG_SESSION_SIZE, PG_MAX_CHECKS, PG_SLIP_DAYS, PG_PROBE_MAX, pgToday, pgDaysBetween, pgNewItem, pgMastered, pgRecord, pgRecordProbe, pgPlace, pgMarks, pgIsCheckDue, pgWeight, pgPickNormal, pgMarkProbes, pgLevelProgress, pgEvents, pgNextStep, pgMasteredKeys, pgPickL4, pgL4Ready, pgL4Need, pgWeakKeys, pgPickReview, pgJumpKeys, pgPickJump, pgRecordJump, SLOT_SYMBOLS, SLOT_REEL, SLOT_REEL_RIGHT, SLOT_REVIEW_MULT, slotReviewBonus, SLOT_JUMP_MULT, slotJumpBonus, SLOT_DRILL_GIVES_SLOT, slotCompute, slotFormula, slotSpin, SLOT_THEMES, slotThemesFor, RS_DEFAULT, rsHiddenBeforeDraw, rsPrizeTier, rsOmake, RS_ITEM_MAX, rsPrizeLabel, RS_MAX_TICKETS, rsValidate, rsExpected, rsSig, rsNewBox, rsBoxEmpty, rsCurrentBox, rsMonthCap, rsCanDraw, rsDraw, SLOT_AN_REEL, slotAnzanReel, slotSpinAnzan, STORE_SCHEMA, STORE_KEY, STORE_KEY_BROKEN, STORE_KEY_BEFORE_IMPORT, STORE_KEY_LOCK, STORE_LOCK_TTL_MS, STORE_SESSIONS_MAX, STORE_UNDO_HOURS, STORE_PREFIX_KEY_RE, STORE_LOG_MAX, STORE_LOG_KINDS, STORE_BEST_MAX, STORE_DEFAULT_NAMES, STORE_RS_COST_DEFAULT, storeUpgrade, storeClone, storeInitial, storeValidate, storeLoad, storeLockAcquire, storeLockRelease, storeSave, storeProfile, storeSetItem, storeSetPrefix, storeApplyTime, storeApplyMemtest, storeApplyBonus, storeAddLog, storeSetRank, storeSetUnlocked, storeSetClock, storeSetWord, storeSetMeaning, storeAddDrill, storeApplySession, storeClearPending, storeExchange, storeRsCost, storeSetRsCost, storeRewardSlot, storeSetRewardSlot, storeMonthYen, storeRsMaxYen, storeSpinReward, storeSetRewards, storeRename, storeSetTheme, storeResetProfile, storeResetAll, storeMarkExported, storeExportText, storeParseImport, storeImportSummary, storeBackupBeforeImport, storeReadBeforeImport, storeClearBeforeImport, storeAdoptImported, storeSetAnzanBest, CHARA_LIST, CHARA_MOODS, CHARA_LINES, charaLine, charaForLevel, charaSvg, charaLiterSvg, AV_MOODS, AV_IDS, avatarSvg, avMoodFromResult, avMood, avIsFirst, PREFIXES, PREFIX_KINDS, PREFIX_BOX_MAX, prefixById, prefixKeys, prefixFactorLabel, prefixMakeQuestion, prefixRecord, prefixLearned, prefixPick, prefixTableHtml, MN_DONE_BOX, MEANING, mnById, mnForLevel, mnMakeQuestion, mnRecord, mnDone, mnNextFor, mnLevelDone, WD_DONE_BOX, WORD, wdById, wdMakeQuestion, wdRecord, wdDone, wdKeysFor, wdPick, REAL, realById, realPick, realMakeQuestion, whyChain, whyFactor, whyMoney, CP_MAX_K, cpPairs, cpCompare, cpNum, cpFmt, cpMakeQuestion, cpPick, AN_KINDS, AN_SESSION_SIZE, anMakeQuestion, anMakeSet, anCheck, CK_FACTORS, CK_SESSION_SIZE, CK_MAX_CHECKS, CK_ITEMS, ckById, ckOpLabel, ckOptions, ckMakeQuestion, ckFlowStart, ckFlowHint, ckFlowChoose, ckFlowInput, ckFlowRecord, ckFirstRecord, ckPick, ckHasWork, ckPickLabel, MT_POINTS, MT_MIN_MASTERED, MT_LOGIN_BONUS, MT_WEEK_STAMPS, MT_WEEK_BONUS, mtPoints, mtCandidates, mtAvailable, mtDoneToday, mtPick, mtWeekStart, mtWeekStamps, mtDueBonuses, TC_SECONDS, TC_DAILY_MAX, TC_UNLOCK_MASTERED, TC_WRONG_SHOW_MS, tcMakeQuestion, tcPoints, tcScore, tcCountToday, tcPointsFromScore, tcPointsFor, tcReady, coClockCleared, coClockMastered, coWordLevels, coLevelCleared, CO_RECENT_DAYS, CO_ERR_MIN, coRecentErrors, coLevelHasWork, coL4Available, coTimeAvailable, coRecommend, coSessionEvents, CO_RANKS, coRankStats, coRankIndex, coCheckWaiting, coLevelStages, CO_WEEK_KINDS, coWeekDone, CO_OTHER_MODES, CO_OTHER_DAILY_MAX, CO_OTHER_DAILY_MAX_BY, coOtherMax, coOtherLeft, coRealLevels };
+// ---- src/logic/skills.js ----
+// skills.js — できることリスト（v6 P2。D-056）。設計 §13.53
+// 点数や段位ではなく「何が できるか」を、スキルの言葉で並べる。きょうだいのものは出さない（呼ぶ側で本人の profile だけ渡す）
+
+// 状態: done できる／near もう少し（やったことがある）／todo まだ
+const st3 = (done, tried) => (done ? 'done' : tried ? 'near' : 'todo');
+
+function skList(p) {
+  const items = p.items || {};
+  const out = [];
+  for (const lv of [1, 2, 3]) {
+    const rows = unitItems(lv).map((it) => ({ text: it.from + ' を ' + it.to + ' に直せる', status: st3(pgMastered(items[it.key]), !!items[it.key]) }));
+    out.push({ id: 'conv' + lv, name: UNIT_LEVELS[lv].name, rows });
+  }
+  out.push({
+    id: 'meaning', name: '単位の意味',
+    rows: MEANING.map((m) => ({ text: '「' + m.short + '」が わかる', status: st3(mnDone((p.meaning || {})[m.id]), !!(p.meaning || {})[m.id]) })),
+  });
+  out.push({
+    id: 'clock', name: '時間',
+    rows: CK_ITEMS.map((it) => ({
+      text: it.kind === 'conv' ? it.from + ' を ' + it.to + ' に直せる' : it.label + ' が わかる',
+      status: st3(pgMastered((p.clock || {})[it.id]), !!(p.clock || {})[it.id]),
+    })),
+  });
+  const pf = p.prefix || {};
+  out.push({
+    id: 'prefix', name: 'キロ・ミリ',
+    rows: PREFIXES.map((x) => {
+      const keys = PREFIX_KINDS.filter((k) => k !== 'sym' || x.ex.length).map((k) => x.id + ':' + k);
+      return { text: x.name + '（' + x.sym + '）は ' + prefixFactorLabel(x.exp) + ' を 覚えた', status: st3(keys.every((k) => pf[k] && pf[k].box >= PREFIX_BOX_MAX), keys.some((k) => pf[k])) };
+    }),
+  });
+  const an = p.anzan || {};
+  const days = (p.stat && p.stat.d) || {};
+  out.push({
+    id: 'anzan', name: '暗算',
+    rows: AN_KINDS.map((k) => {
+      const best = an[k.id] && an[k.id].best;
+      const tried = Object.values(days).some((d) => d['an' + k.id]);
+      return { text: k.name + ' 10問を 全問正解', status: st3(!!best, tried), bestMs: best || null };
+    }),
+  });
+  for (const s of out) s.done = s.rows.filter((r) => r.status === 'done').length;
+  return out;
+}
+
+// 問題のキー（answers.js の alQKey）を、子どもに見せる短い言葉に
+function skQLabel(qk) {
+  const s = String(qk || '');
+  if (s.startsWith('u:')) {
+    const [, , pair] = s.split(':');
+    const [from, to] = (pair || '').split('>');
+    return from + ' → ' + to + ' の問題';
+  }
+  if (s.startsWith('an:')) return s.slice(5).replace(/\s*＝\s*$/, '').trim();
+  if (s.startsWith('mn:')) {
+    const m = MEANING.find((x) => x.id === s.slice(3));
+    return m ? m.short : '単位の意味の問題';
+  }
+  if (s.startsWith('ck:')) {
+    const it = CK_ITEMS.find((x) => x.id === s.slice(3));
+    return it ? it.label + ' の問題' : '時間の問題';
+  }
+  if (s.startsWith('pf:')) {
+    const x = PREFIXES.find((y) => y.id === s.slice(3).split(':')[0]);
+    return x ? x.name + ' の問題' : 'キロ・ミリの問題';
+  }
+  if (s.startsWith('rl:')) {
+    const r = REAL.find((x) => x.id === s.slice(3)); // 前の版の問題で 今は無いものもありうる
+    return r ? r.text : '身近なもの の問題';
+  }
+  if (s.startsWith('wd:')) return '文章題';
+  if (s.startsWith('cp:') || s.startsWith('dr:') || s.startsWith('tc:')) return s.slice(3);
+  return s;
+}
+
+globalThis.KR = { decMake, decShift, decToString, decFromString, decParseInput, decEquals, decDigits, decFromFraction, decGcd, UNIT_LEVELS, UNIT_PAIRS, unitExp, unitItemsAll, unitItems, unitItemByKey, unitLadder, rngCrypto, qPick, qShuffle, qAllowedTypes, qMakeS, qOpLabel, qApplyOp, qOptions, qMakeQuestion, qMakeDrill, qCheck, qFlowStart, qFlowHint, qFlowChoose, qFlowInput, qFlowRecord, qFlowFirstRecord, qFlowRetried, PG_STREAK_TO_DOWN, PG_RECENT_MAX, PG_CHECK_INTERVAL_DAYS, PG_SESSION_SIZE, PG_MAX_CHECKS, PG_SLIP_DAYS, PG_PROBE_MAX, pgToday, pgDaysBetween, pgNewItem, pgMastered, pgRecord, pgRecordProbe, pgPlace, pgMarks, pgIsCheckDue, pgWeight, pgPickNormal, pgMarkProbes, pgLevelProgress, pgEvents, pgNextStep, pgMasteredKeys, pgPickL4, pgL4Ready, pgL4Need, pgWeakKeys, pgPickReview, pgJumpKeys, pgPickJump, pgRecordJump, SLOT_SYMBOLS, SLOT_REEL, SLOT_REEL_RIGHT, SLOT_REVIEW_MULT, slotReviewBonus, SLOT_JUMP_MULT, slotJumpBonus, SLOT_DRILL_GIVES_SLOT, slotCompute, slotFormula, slotSpin, SLOT_THEMES, slotThemesFor, RS_DEFAULT, rsHiddenBeforeDraw, rsPrizeTier, rsOmake, RS_ITEM_MAX, rsPrizeLabel, RS_MAX_TICKETS, rsValidate, rsExpected, rsSig, rsNewBox, rsBoxEmpty, rsCurrentBox, rsMonthCap, rsCanDraw, rsDraw, SLOT_AN_REEL, slotAnzanReel, slotSpinAnzan, STORE_SCHEMA, STORE_KEY, STORE_KEY_BROKEN, STORE_KEY_BEFORE_IMPORT, STORE_KEY_LOCK, STORE_LOCK_TTL_MS, STORE_SESSIONS_MAX, STORE_UNDO_HOURS, STORE_PREFIX_KEY_RE, STORE_LOG_MAX, STORE_LOG_KINDS, STORE_BEST_MAX, STORE_DEFAULT_NAMES, STORE_RS_COST_DEFAULT, storeUpgrade, storeClone, storeInitial, storeValidate, storeLoad, storeLockAcquire, storeLockRelease, storeSave, storeProfile, storeSetItem, storeSetPrefix, storeApplyTime, storeApplyMemtest, storeApplyBonus, storeAddLog, storeSetRank, storeSetUnlocked, storeSetClock, storeSetWord, storeSetMeaning, storeAddDrill, storeApplySession, storeClearPending, storeExchange, storeRsCost, storeSetRsCost, storeRewardSlot, storeSetRewardSlot, storeMonthYen, storeRsMaxYen, storeSpinReward, storeSetRewards, storeRename, storeSetTheme, storeResetProfile, storeResetAll, storeMarkExported, storeExportText, storeParseImport, storeImportSummary, storeBackupBeforeImport, storeReadBeforeImport, storeClearBeforeImport, storeAdoptImported, storeSetAnzanBest, storeSetStat, CHARA_LIST, CHARA_MOODS, CHARA_LINES, charaLine, charaForLevel, charaSvg, charaLiterSvg, AV_MOODS, AV_IDS, avatarSvg, avMoodFromResult, avMood, avIsFirst, PREFIXES, PREFIX_KINDS, PREFIX_BOX_MAX, prefixById, prefixKeys, prefixFactorLabel, prefixMakeQuestion, prefixRecord, prefixLearned, prefixPick, prefixTableHtml, MN_DONE_BOX, MEANING, mnById, mnForLevel, mnMakeQuestion, mnRecord, mnDone, mnNextFor, mnLevelDone, WD_DONE_BOX, WORD, wdById, wdMakeQuestion, wdRecord, wdDone, wdKeysFor, wdPick, REAL, realById, realPick, realMakeQuestion, whyChain, whyFactor, whyMoney, CP_MAX_K, cpPairs, cpCompare, cpNum, cpFmt, cpMakeQuestion, cpPick, AN_KINDS, AN_SESSION_SIZE, anMakeQuestion, anMakeSet, anCheck, AL_MAX_PER, AL_MS_MAX, alQKey, alAttempt, AL_EVENTS, alSession, alPruneCount, AL_CSV_COLS, alCsv, GR_Q_MAX, GR_D_MAX, GR_FIRST_DAYS, GR_RECENT_DAYS, GR_MIN_N, GR_ACC_UP, GR_TIME_DOWN, GR_GROUP_NAMES, grGroup, grRecord, grCompare, CK_FACTORS, CK_SESSION_SIZE, CK_MAX_CHECKS, CK_ITEMS, ckById, ckOpLabel, ckOptions, ckMakeQuestion, ckFlowStart, ckFlowHint, ckFlowChoose, ckFlowInput, ckFlowRecord, ckFirstRecord, ckPick, ckHasWork, ckPickLabel, MT_POINTS, MT_MIN_MASTERED, MT_LOGIN_BONUS, MT_WEEK_STAMPS, MT_WEEK_BONUS, mtPoints, mtCandidates, mtAvailable, mtDoneToday, mtPick, mtWeekStart, mtWeekStamps, mtDueBonuses, TC_SECONDS, TC_DAILY_MAX, TC_UNLOCK_MASTERED, TC_WRONG_SHOW_MS, tcMakeQuestion, tcPoints, tcScore, tcCountToday, tcPointsFromScore, tcPointsFor, tcReady, coClockCleared, coClockMastered, coWordLevels, coLevelCleared, CO_RECENT_DAYS, CO_ERR_MIN, coRecentErrors, coLevelHasWork, coL4Available, coTimeAvailable, coRecommend, coSessionEvents, CO_RANKS, coRankStats, coRankIndex, coCheckWaiting, coLevelStages, CO_WEEK_KINDS, coWeekDone, CO_OTHER_MODES, CO_OTHER_DAILY_MAX, CO_OTHER_DAILY_MAX_BY, coOtherMax, coOtherLeft, coRealLevels, skList, skQLabel };
 if (typeof document !== 'undefined') {
 // ---- src/ui/app.js ----
 // ui/app.js — 画面の描画とイベント。logic の関数は同じスコープに連結されている（build.mjs）。設計 §9
@@ -4130,6 +4396,7 @@ const UI_STATE_NAME = { done: 'できた', weak: 'がんばり中', learn: '練�
 
 // できるようになったことの文（設計 §13.5）
 function uiEventText(e) {
+  if (e.kind === 'conquer') return 'のりこえた！ 前に まちがえた「' + skQLabel(e.key) + '」が できた'; // D-056
   if (e.kind === 'clear') return 'レベル' + e.key.slice(1) + '（' + UNIT_LEVELS[Number(e.key.slice(1))].name + '）を全部クリア！';
   if (e.kind === 'daily') return '今日の目標達成！';
   if (e.kind === 'clockclear') return '時間を全部クリア！ タイミーもにやり。';
@@ -4217,6 +4484,7 @@ function uiHome() {
   const themes = slotThemesFor(p.total);
   let h = '<div class="row">' + (AV_IDS.includes(p.id) ? avatarSvg(p.id, avMood(p.sessions, pgToday()), 76) : '') + '<h1>' + uiEsc(p.name) + ' さん</h1><span class="title-badge">' + uiEsc(CO_RANKS[ri].name) + '</span></div>';
   if (AV_IDS.includes(p.id)) h += '<p class="av-say">' + uiEsc(UI_AV_SAY[avIsFirst(p.sessions) ? 'first' : avMood(p.sessions, pgToday())]) + '</p>';
+  h += '<p><button class="primary skills-btn" data-act="skills">できることリスト</button></p>'; // D-056
   if (ri + 1 < CO_RANKS.length) h += '<p class="muted">次の段「' + uiEsc(CO_RANKS[ri + 1].name) + '」: ' + uiEsc(CO_RANKS[ri + 1].need) + '</p>';
   else h += '<p class="fb ok">免許皆伝！ 全部できるようになったね。</p>';
   h += '<div class="row stat"><div>使えるポイント <b>' + p.available + '</b></div><div>これまでの合計 <b>' + p.total + '</b></div></div>';
@@ -4316,6 +4584,142 @@ function uiHome() {
 }
 
 // ---------- 学習の回 ----------
+// ---------- 解答の記録（v6 P1。D-056。設計 §13.51） ----------
+// 端末の IndexedDB に 1件ずつ足す。外へは送らない。使えないときは保護者画面で知らせる（遊びは止めない）
+const uiAL = { db: null, ok: null, err: null, queue: [], pruned: {} };
+function uiAlOpen() {
+  if (uiAL.db || uiAL.ok === false || uiAL.opening) return;
+  try {
+    if (typeof indexedDB === 'undefined') {
+      uiAL.ok = false;
+      uiAL.err = 'IndexedDB がない';
+      return;
+    }
+    uiAL.opening = true;
+    const r = indexedDB.open('keisanRikaiLog', 1);
+    r.onupgradeneeded = () => {
+      const s = r.result.createObjectStore('rec', { autoIncrement: true });
+      s.createIndex('pid', 'pid');
+    };
+    r.onsuccess = () => {
+      uiAL.db = r.result;
+      uiAL.ok = true;
+      uiAL.opening = false;
+      const q = uiAL.queue;
+      uiAL.queue = [];
+      for (const x of q) uiAlPut(x);
+    };
+    r.onerror = () => {
+      uiAL.ok = false;
+      uiAL.opening = false;
+      uiAL.err = String(r.error && r.error.message ? r.error.message : r.error);
+    };
+  } catch (err) {
+    uiAL.ok = false;
+    uiAL.opening = false;
+    uiAL.err = String(err && err.message ? err.message : err);
+  }
+}
+function uiAlPut(rec) {
+  if (uiAL.ok === false) return;
+  if (!uiAL.db) {
+    uiAL.queue.push(rec);
+    uiAlOpen();
+    return;
+  }
+  try {
+    const tx = uiAL.db.transaction('rec', 'readwrite');
+    tx.objectStore('rec').add(rec);
+    tx.onerror = () => { uiAL.err = String(tx.error && tx.error.message ? tx.error.message : tx.error); };
+  } catch (err) {
+    uiAL.err = String(err && err.message ? err.message : err);
+  }
+  uiAlPrune(rec.pid);
+}
+// 1人の上限（20000件）をこえた分を、古いものから消す。読み込みのあと 1人1回
+function uiAlPrune(pid) {
+  if (uiAL.pruned[pid] || !uiAL.db) return;
+  uiAL.pruned[pid] = true;
+  try {
+    const tx = uiAL.db.transaction('rec', 'readwrite');
+    const idx = tx.objectStore('rec').index('pid');
+    const c = idx.count(IDBKeyRange.only(pid));
+    c.onsuccess = () => {
+      let n = alPruneCount(c.result);
+      if (!n) return;
+      const cur = idx.openCursor(IDBKeyRange.only(pid));
+      cur.onsuccess = () => {
+        const k = cur.result;
+        if (!k || n <= 0) return;
+        k.delete();
+        n -= 1;
+        k.continue();
+      };
+    };
+    tx.onerror = () => { uiAL.err = String(tx.error && tx.error.message ? tx.error.message : tx.error); };
+  } catch (err) {
+    uiAL.err = String(err && err.message ? err.message : err);
+  }
+}
+// 全部を読む（CSV の書き出し用）。返す: Promise<レコードの配列>
+function uiAlAll() {
+  return new Promise((resolve, reject) => {
+    if (!uiAL.db) {
+      reject(new Error(uiAL.err || '記録の入れ物が開いていない'));
+      return;
+    }
+    const r = uiAL.db.transaction('rec', 'readonly').objectStore('rec').getAll();
+    r.onsuccess = () => resolve(r.result || []);
+    r.onerror = () => reject(r.error);
+  });
+}
+// 回の出来事（start・end・quit・hide・show）
+function uiAlSession(ev, pl, extra) {
+  if (!pl || !uiS.pid) return;
+  uiAlPut(alSession({ t: Date.now(), pid: uiS.pid, sid: pl.id, ev, m: pl.mode, lv: Number.isInteger(pl.level) ? pl.level : null, i: Number.isInteger(pl.idx) ? pl.idx : null, nq: pl.list ? pl.list.length : null, ...(extra || {}) }));
+}
+// 今の問題の キーと 文（記録用）
+function uiQInfo(pl) {
+  const q = pl.q;
+  const entry = pl.list[pl.idx];
+  if (pl.isClock) return { qk: alQKey('clock', q.id), q: q.text };
+  if (pl.isWord) return { qk: alQKey('word', entry.key.replace(/^wd:/, '')), q: q.text };
+  if (pl.isCmp) return { qk: alQKey('cmp', q.text), q: q.text };
+  if (pl.isReal) return { qk: alQKey('real', q.id), q: q.text };
+  if (pl.isMeaning) return { qk: alQKey('meaning', q.id), q: q.text };
+  if (pl.mode === 'prefix') return { qk: alQKey('prefix', entry.key), q: q.text };
+  if (pl.mode === 'anzan') return { qk: alQKey('anzan', pl.level + ':' + q.text), q: q.text };
+  if (pl.mode === 'drill') {
+    const t = decToString(q.value) + ' ' + qOpLabel(q.op);
+    return { qk: alQKey('drill', t), q: t };
+  }
+  return { qk: alQKey('unit', entry.key), q: decToString(q.value) + ' ' + q.from + ' → ' + q.to };
+}
+// 1回の答えを記録する。o: { st, ok, ans, ex, et }
+function uiLogAttempt(o) {
+  const pl = uiS.play;
+  if (!pl || !uiS.pid) return;
+  const now = Date.now();
+  pl.qN = (pl.qN || 0) + 1;
+  const info = uiQInfo(pl);
+  (pl.qks = pl.qks || new Set()).add(info.qk); // この回で遊んだ問題（今日の1つ の分野）
+  uiAlPut(alAttempt({
+    t: now, pid: uiS.pid, sid: pl.id, m: pl.mode, lv: Number.isInteger(pl.level) ? pl.level : null, qk: info.qk, q: info.q,
+    st: o.st, n: pl.qN, ok: o.ok, ms: now - (pl.qAt || now), ans: o.ans, ex: o.ex, et: o.et || null, h: !!(pl.drillHint || pl.why || (pl.flow && pl.flow.hint) || (pl.ck && pl.ck.hint)),
+  }));
+  pl.qAt = now;
+  if (pl.qN === 1) uiGrowth(info.qk, o.ok, now - (pl.qStart || now), !!(pl.drillHint || pl.why || (pl.flow && pl.flow.hint) || (pl.ck && pl.ck.hint))); // 1回目の答えだけ
+}
+// 成長の要約に 1回目の答えを足す（D-056）。克服なら 出来事にする
+function uiGrowth(qk, ok, ms, hint) {
+  const p = uiProfile();
+  if (!p) return;
+  const today = pgToday();
+  const r = grRecord(p.stat, qk, ok, Math.max(0, Math.round(ms)), today, hint);
+  uiSave(storeSetStat(uiS.data, uiS.pid, r.stat));
+  if (r.conquer && uiS.play) uiS.play.events.push({ date: today, kind: 'conquer', key: qk });
+}
+
 function uiStart(mode, level, fromRec) {
   const p = uiProfile();
   const today = pgToday();
@@ -4353,6 +4757,7 @@ function uiStart(mode, level, fromRec) {
   uiS.play = { rec: !!fromRec, before: storeClone(p), events: [], id: uiTabId + '-' + Date.now(), mode, level, list, idx: 0, correct: 0, retried: 0, missed: [], q: null, flow: null, support: 2, placeAid: false, drillTries: 0, drillShow: false };
   uiNextQ();
   uiS.screen = 'play';
+  uiAlSession('start', uiS.play); // D-056
 }
 
 function uiNextQ() {
@@ -4361,6 +4766,9 @@ function uiNextQ() {
   const entry = pl.list[pl.idx];
   pl.isMeaning = !!entry.isMeaning;
   pl.isReal = !!entry.isReal;
+  pl.qAt = Date.now(); // 問題を出した時刻（解答の記録。D-056）
+  pl.qStart = pl.qAt;
+  pl.qN = 0;
   pl.isCmp = !!entry.isCmp;
   pl.why = false;
   pl.isWord = !!entry.isWord;
@@ -4824,6 +5232,7 @@ function uiWordSubmit(val) {
     return;
   }
   const ok = r === 'ok';
+  uiLogAttempt({ st: 'input', ok, ans: val, ex: decToString(q.answer) }); // D-056
   if (wd.tries === 0) {
     // 最初の1回で記録する（ヒントを見て正解したときは進めない）
     if (!(pl.drillHint && ok)) {
@@ -4904,6 +5313,7 @@ function uiMeaningChoose(i) {
   const pf = pl.pf;
   const o = pl.q.options[i];
   if (!o || pf.done || pf.disabled.includes(i)) return;
+  uiLogAttempt({ st: 'choose', ok: !!o.correct, ans: o.label, ex: (pl.q.options.find((x) => x.correct) || {}).label }); // D-056
   // ヒントを見て正解したときは進めない。誤りは記録する（D-014）。身近なもの クイズは記録しない（D-040）
   if (!pl.isReal && pf.wrongs === 0 && !(pl.drillHint && o.correct)) {
     const today = pgToday();
@@ -4929,6 +5339,7 @@ function uiPrefixChoose(i) {
   const pf = pl.pf;
   const o = pl.q.options[i];
   if (!o || pf.done || pf.disabled.includes(i)) return;
+  uiLogAttempt({ st: 'choose', ok: !!o.correct, ans: o.label, ex: (pl.q.options.find((x) => x.correct) || {}).label }); // D-056
   // ヒント（表）を見て正解したときは、箱を進めない（R-007）。誤りは記録する
   if (pf.wrongs === 0 && !(pl.drillHint && o.correct)) {
     const st = (uiProfile().prefix || {})[pl.q.key];
@@ -4951,7 +5362,10 @@ function uiSubmit() {
   const pl = uiS.play;
   if (pl.isClock) {
     const vals = pl.q.fields.map((_, i) => { const e = document.getElementById(i === 0 ? 'ans' : 'ans' + (i + 1)); return e ? e.value : ''; });
+    const st0 = pl.ck.stage;
     pl.ck = ckFlowInput(pl.ck, pl.q, vals);
+    const fk = pl.ck.feedback && pl.ck.feedback.kind;
+    if (fk && fk !== 'invalid' && fk !== 'disabled') uiLogAttempt({ st: st0, ok: fk === 'ok', ans: vals.join(':'), ex: pl.q.answers.join(':') }); // D-056
     uiClockAfter();
     uiRender();
     return;
@@ -4963,6 +5377,7 @@ function uiSubmit() {
   }
   if (pl.mode === 'anzan') {
     const r = anCheck(val, pl.q.answer);
+    if (r !== 'invalid') uiLogAttempt({ st: 'input', ok: r === 'ok', ans: val, ex: String(pl.q.answer) }); // D-056
     if (r === 'invalid') {
       pl.anFb = 'invalid';
     } else if (r === 'ok') {
@@ -4980,6 +5395,7 @@ function uiSubmit() {
   }
   if (pl.mode === 'drill') {
     const r = qCheck(val, pl.q.answer);
+    if (r !== 'invalid') uiLogAttempt({ st: 'input', ok: r === 'ok', ans: val, ex: decToString(pl.q.answer) }); // D-056
     if (r === 'invalid') pl.drillFb = 'invalid';
     else {
       if (pl.drillTries === 0) {
@@ -4999,7 +5415,12 @@ function uiSubmit() {
     uiRender();
     return;
   }
+  const st0 = pl.flow.stage;
   pl.flow = qFlowInput(pl.flow, pl.q, val);
+  {
+    const fk = pl.flow.feedback && pl.flow.feedback.kind;
+    if (fk && fk !== 'invalid') uiLogAttempt({ st: st0, ok: fk === 'ok', ans: val, ex: decToString(pl.q.answer) }); // D-056
+  }
   uiAfterFlow();
   uiRender();
 }
@@ -5016,6 +5437,7 @@ function uiNext() {
 
 function uiFinishSession() {
   const pl = uiS.play;
+  uiAlSession('end', pl, { i: pl.list.length }); // D-056
   const p = uiProfile();
   const before = p.total;
   if (pl.mode === 'drill' && !SLOT_DRILL_GIVES_SLOT) {
@@ -5073,7 +5495,20 @@ function uiFinishSession() {
   const shown = lg.added;
   const nextStep = shown.length || !(pl.mode === 'normal' && pl.level) ? null : pgNextStep(storeProfile(d, uiS.pid).items, pl.level);
   uiS.play = null;
-  uiS.result = { session, phase: 0, events: shown.filter((e) => e.kind !== 'daily'), nextStep, bonuses: bn.got, anzan: anRes, reel: pl.mode === 'anzan' ? slotAnzanReel(uiS.pid) : null };
+  const evs = shown.filter((e) => e.kind !== 'daily');
+  // 今日の1つ（D-056・設計 §13.54）: 克服 ＞ できた ＞ 良くなった（この回で遊んだ分野）＞ そのほかの出来事
+  let hl = null;
+  for (const k of ['conquer', 'mastered']) {
+    const e = evs.find((x) => x.kind === k);
+    if (e && !hl) hl = { e };
+  }
+  if (!hl) {
+    const groups = new Set([...(pl.qks || [])].map(grGroup));
+    const imp = grCompare((storeProfile(d, uiS.pid).stat || {}).d, today).filter((x) => groups.has(x.g));
+    if (imp.length) hl = { g: imp[0] };
+  }
+  if (!hl && evs.length) hl = { e: evs[0] };
+  uiS.result = { session, phase: 0, events: evs, hl, nextStep, bonuses: bn.got, anzan: anRes, reel: pl.mode === 'anzan' ? slotAnzanReel(uiS.pid) : null };
   uiS.screen = 'result';
 }
 
@@ -5154,6 +5589,7 @@ function uiTimeStart() {
   uiS.tc = { id: uiTabId + '-t' + now, end: now + TC_SECONDS * 1000, results: [], q: null, prevKey: null, wrong: null, timer: null, keys };
   uiTimeNext();
   uiS.screen = 'time';
+  uiAlSession('start', { id: uiS.tc.id, mode: 'time', level: null, idx: 0, list: null });
   uiS.tc.timer = setInterval(uiTimeTick, 200);
 }
 
@@ -5162,6 +5598,7 @@ function uiTimeNext() {
   tc.q = tcMakeQuestion(uiRng, tc.keys.mk, tc.keys.pk, tc.prevKey);
   tc.prevKey = tc.q.key;
   tc.wrong = null;
+  tc.qAt = Date.now();
 }
 
 function uiTimeTick() {
@@ -5179,6 +5616,12 @@ function uiTimeAnswer(i) {
   const o = tc.q.options[i];
   if (!o) return;
   tc.results.push(o.correct);
+  // 解答の記録（D-056）。タイムチャレンジは play が無いので ここで作る
+  {
+    const now = Date.now();
+    uiAlPut(alAttempt({ t: now, pid: uiS.pid, sid: tc.id, m: 'time', lv: null, qk: alQKey('time', tc.q.text || tc.q.key), q: tc.q.text || tc.q.key, st: 'choose', n: 1, ok: !!o.correct, ms: now - (tc.qAt || now), ans: o.label, ex: (tc.q.options.find((x) => x.correct) || {}).label }));
+    uiGrowth(alQKey('time', tc.q.text || tc.q.key), !!o.correct, now - (tc.qAt || now), false);
+  }
   if (o.correct) {
     uiTimeNext();
     tc.lockUntil = Date.now() + 200; // 正解の直後の二度押しを次の問題の答えにしない
@@ -5200,6 +5643,7 @@ function uiTimeFinish() {
   if (!tc) return;
   clearInterval(tc.timer);
   uiS.tc = null;
+  uiAlSession('end', { id: tc.id, mode: 'time', level: null, idx: tc.results.length, list: null });
   const p = uiProfile();
   const today = pgToday();
   const sc = tcScore(tc.results);
@@ -5218,6 +5662,7 @@ function uiTimeFinish() {
 
 function uiTimeQuit() {
   if (uiS.tc) clearInterval(uiS.tc.timer);
+  if (uiS.tc) uiAlSession('quit', { id: uiS.tc.id, mode: 'time', level: null, idx: uiS.tc.results.length, list: null });
   uiS.tc = null;
   uiS.screen = 'home';
 }
@@ -5255,6 +5700,39 @@ function uiTimeResult() {
 }
 
 // ---------- 画面: おわり（スロット） ----------
+// ---------- できることリスト（v6 P2。D-056。設計 §13.53） ----------
+// 良くなったこと（比べた結果）の1行
+function uiGrowText(x) {
+  if (x.kind === 'acc') return uiEsc(x.name) + ': 正解が ' + x.from + '% → <b>' + x.to + '%</b>';
+  return uiEsc(x.name) + ': 1問 ' + (x.from / 10).toFixed(1) + '秒 → <b>' + (x.to / 10).toFixed(1) + '秒</b>';
+}
+function uiSkills() {
+  const p = uiProfile();
+  const today = pgToday();
+  let h = '<div class="row">' + uiMyAvatar('happy', 56) + '<h1>できることリスト</h1></div>';
+  // 前の自分より 良くなったこと（良くなったものだけ。下がったものは出さない）
+  const imp = grCompare((p.stat || {}).d, today);
+  h += '<div class="card grow"><h2>前の自分より 良くなったこと</h2>';
+  h += imp.length ? '<ul class="list">' + imp.map((x) => '<li>' + uiGrowText(x) + '</li>').join('') + '</ul>' : '<p class="muted">続けていると、はじめのころの自分と くらべて 良くなったことが ここに出るよ。</p>';
+  h += '</div>';
+  // 克服したもの
+  const cq = (p.log || []).filter((x) => x.kind === 'conquer');
+  h += '<div class="card"><h2>のりこえた問題 <span class="muted">' + cq.length + '個</span></h2>';
+  h += cq.length ? '<ul class="list">' + cq.slice(0, 20).map((x) => '<li>' + uiEsc(skQLabel(x.key)) + ' <span class="muted">' + uiEsc(x.date.slice(5).replace('-', '/')) + '</span></li>').join('') + '</ul>' : '<p class="muted">前に まちがえた問題に、別の日に 正解すると ここに のるよ。</p>';
+  h += '</div>';
+  // 分野ごとの できること
+  const tag = { done: 'できる', near: 'もう少し', todo: 'まだ' };
+  for (const s of skList(p)) {
+    h += '<div class="card sk"><h2>' + uiEsc(s.name) + ' <span class="muted">' + s.done + ' / ' + s.rows.length + '</span></h2><ul class="sk-list">';
+    for (const r of s.rows) {
+      h += '<li class="sk-' + r.status + '"><span class="sk-mark">' + (r.status === 'done' ? '✓' : '') + '</span><span class="sk-text">' + uiEsc(r.text) + (r.bestMs ? ' <span class="muted">（' + uiSec(r.bestMs) + '）</span>' : '') + '</span><span class="sk-tag">' + tag[r.status] + '</span></li>';
+    }
+    h += '</ul></div>';
+  }
+  h += '<p><button class="big" data-act="skillsback">← ホームへ</button></p>';
+  return h;
+}
+
 function uiResult() {
   const res = uiS.result;
   const s = res.session;
@@ -5263,8 +5741,16 @@ function uiResult() {
   const sym = (i) => SLOT_SYMBOLS[i].label;
   let h = '<h1>おつかれさま！</h1>';
   h += uiBonusHtml(res.bonuses);
-  if (res.events && res.events.length) {
-    h += '<div class="fb ok say">' + charaSvg('shikaku', 'cheer', 72) + '<b>今日できるようになったこと</b><ul class="list">' + res.events.map((e) => '<li>' + uiEsc(uiEventText(e)) + '</li>').join('') + '</ul></div>';
+  // 今日の1つ（D-056）: いちばん大きい1つを大きく、残りは その下に小さく
+  if (res.hl) {
+    const txt = res.hl.e ? uiEsc(uiEventText(res.hl.e)) : uiGrowText(res.hl.g);
+    h += '<div class="hl-card">' + uiMyAvatar('star', 72) + '<div><div class="hl-tag">今日の1つ</div><div class="hl-text">' + txt + '</div></div></div>';
+  }
+  const rest = (res.events || []).filter((e) => !(res.hl && res.hl.e === e));
+  if (rest.length) {
+    h += '<div class="fb ok say">' + charaSvg('shikaku', 'cheer', 72) + '<b>' + (res.hl ? 'ほかにも できるようになったこと' : '今日できるようになったこと') + '</b><ul class="list">' + rest.slice(0, 3).map((e) => '<li>' + uiEsc(uiEventText(e)) + '</li>').join('') + (rest.length > 3 ? '<li class="muted">ほか ' + (rest.length - 3) + '個（できることリストで見られるよ）</li>' : '') + '</ul></div>';
+  } else if (res.hl) {
+    // 今日の1つ だけ
   } else if (res.nextStep) {
     h += '<div class="fb info say">' + charaSvg('shikaku', 'normal', 72) + '<b>次の一歩</b><br>' + uiEsc(uiNextStepText(res.nextStep)) + '</div>';
   }
@@ -5423,6 +5909,16 @@ function uiAdult() {
   if (a.msg) h += '<p class="fb info">' + a.msg + '</p>';
   // バックアップ
   const days = uiDays(d.lastExportAt);
+  // 解答の記録（D-056）: 1問ごとの正誤・時間など。分析は保護者だけ（子どもの画面には出さない）
+  h += '<div class="card"><h2>解答の記録（保護者の分せき用）</h2>';
+  if (uiAL.ok === false) h += '<p class="danger">この開き方では 解答の記録を残せません（' + uiEsc(uiAL.err || '') + '）。ホーム画面に追加したアプリから開いてください。</p>';
+  else {
+    if (uiAL.err) h += '<p class="danger">記録のときに問題がありました: ' + uiEsc(uiAL.err) + '</p>';
+    h += '<p class="muted">1問ごとの 正誤・答えた時間・入れた答え・やめたタイミングを、このiPhone・iPadの中に残しています（1人 ' + AL_MAX_PER + '件まで。外には送りません）。</p>';
+    h += '<div class="row"><button class="primary" data-act="alcsv">CSV で書き出す</button></div>';
+    if (a.alMsg) h += '<p>' + uiEsc(a.alMsg) + '</p>';
+  }
+  h += '</div>';
   h += '<div class="card"><h2>記録の書き出し（バックアップ）</h2>';
   h += '<p>最後に保存を確かめた日: <b>' + (d.lastExportAt ? pgToday(new Date(d.lastExportAt)) : 'まだ') + '</b>' + (days === null || days >= 7 ? ' <span class="danger">← 7日以上あいています。書き出してください</span>' : '') + '</p>';
   if (a.askSaved) {
@@ -5445,6 +5941,23 @@ function uiAdult() {
     h += '<p><button class="small" data-act="undoplan">前の よみこみ・リセットを取り消す（24時間以内）</button></p>';
   }
   if (uiS.rawBroken) h += '<p class="danger">こわれていた元のデータ: <button class="small" data-act="exportbroken">書き出す</button></p>';
+  // とっておいた前の記録（D-057）: 前の版の不具合で「こわれていた」と判定され、別の場所に とってあった記録を、今の版で読めるなら もどせる
+  {
+    const bk = uiReadBroken();
+    if (bk.err) h += '<p class="danger">とっておいた前の記録を 読めませんでした（' + uiEsc(bk.err) + '）</p>';
+    else if (bk.raw) {
+      const r = storeParseImport(bk.raw);
+      h += '<div class="card"><h2>とっておいた前の記録</h2>';
+      if (r.ok) {
+        h += '<p>前の版の不具合で「記録がこわれていた」と判定され、別の場所に とってあった記録です（最後に記録した日: ' + uiEsc(r.data.updatedAt ? pgToday(new Date(r.data.updatedAt)) : '不明') + '）。</p>';
+        h += '<ul class="list">' + r.data.profiles.map((pr) => '<li>' + uiEsc(pr.name) + ': これまでの合計 ' + pr.total + ' ポイント・' + (CO_RANKS[pr.rank ? pr.rank.i : 0] || CO_RANKS[0]).name + '</li>').join('') + '</ul>';
+        h += '<p><button class="primary" data-act="restorebroken">この記録に もどす（確かめの画面が出ます）</button></p>';
+      } else {
+        h += '<p class="muted">この版でも読めませんでした: ' + uiEsc(r.errors.slice(0, 3).join(' / ')) + '</p>';
+      }
+      h += '</div>';
+    }
+  }
   h += '</div>';
   // みんなの きろく（D-022 で5人）。リセット（D-023）
   h += '<h2>みんなの記録</h2>';
@@ -5555,8 +6068,8 @@ function uiRunRewardSpin() {
   }, 1800);
 }
 
-function uiDownload(name, text) {
-  const blob = new Blob([text], { type: 'application/json' });
+function uiDownload(name, text, type) {
+  const blob = new Blob([text], { type: type || 'application/json' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
@@ -5610,6 +6123,7 @@ function uiRender() {
   else if (scr === 'rewards') h = uiRewards();
   else if (scr === 'adult') h = uiAdult();
   else if (scr === 'why') h = uiWhyScreen();
+  else if (scr === 'skills') h = uiSkills();
   else if (scr === 'time') h = uiS.tc ? uiTime() : uiHome();
   else if (scr === 'tresult') h = uiTimeResult();
   else if (scr === 'mresult') h = uiS.result ? uiMemtestResult() : uiHome();
@@ -5633,6 +6147,16 @@ function uiRender() {
   if (scr === 'result') uiRunSlot();
   const imp = document.getElementById('importfile');
   if (imp) imp.addEventListener('change', uiOnImportFile);
+}
+
+// とっておいた前の記録（STORE_KEY_BROKEN）を読む。返す: { raw, err }
+function uiReadBroken() {
+  if (!uiS.ctx || !uiS.ctx.ls) return { raw: null, err: null };
+  try {
+    return { raw: uiS.ctx.ls.getItem(STORE_KEY_BROKEN), err: null };
+  } catch (err) {
+    return { raw: null, err: String(err && err.message ? err.message : err) };
+  }
 }
 
 function uiOnImportFile(e) {
@@ -5691,6 +6215,8 @@ function uiOnClick(e) {
       }
       break;
     case 'whyopen': uiS.screen = 'why'; break;
+    case 'skills': uiS.screen = 'skills'; break;
+    case 'skillsback': uiS.screen = 'home'; break;
     case 'whyback': uiS.screen = 'home'; break;
     case 'hint':
       if (uiS.play && uiS.play.mode === 'memtest') break;
@@ -5700,16 +6226,28 @@ function uiOnClick(e) {
       else if (uiS.play) uiS.play.drillHint = true;
       break;
     case 'quit':
+      uiAlSession('quit', uiS.play); // D-056: やめたタイミング
       if (uiS.play && uiS.play.events && uiS.play.events.length) uiSave(storeAddLog(uiS.data, uiS.pid, uiS.play.events).data);
       uiS.play = null;
       uiS.screen = 'home';
       break;
     case 'choose': {
       const pl = uiS.play;
-      if (pl.isClock) { pl.ck = ckFlowChoose(pl.ck, pl.q, Number(b.dataset.i)); uiClockAfter(); break; }
-      if (pl.isMeaning) { uiMeaningChoose(Number(b.dataset.i)); break; }
-      if (pl.mode === 'prefix') { uiPrefixChoose(Number(b.dataset.i)); break; }
-      pl.flow = qFlowChoose(pl.flow, pl.q, Number(b.dataset.i));
+      const ci = Number(b.dataset.i);
+      if (pl.isClock) {
+        pl.ck = ckFlowChoose(pl.ck, pl.q, ci);
+        const fk = pl.ck.feedback && pl.ck.feedback.kind;
+        if (fk === 'ok1' || fk === 'ng1') uiLogAttempt({ st: 's1', ok: fk === 'ok1', ans: (pl.q.options[ci] || {}).label, ex: ckOpLabel(pl.q.op), et: pl.ck.feedback.t });
+        uiClockAfter();
+        break;
+      }
+      if (pl.isMeaning) { uiMeaningChoose(ci); break; }
+      if (pl.mode === 'prefix') { uiPrefixChoose(ci); break; }
+      pl.flow = qFlowChoose(pl.flow, pl.q, ci);
+      {
+        const fk = pl.flow.feedback && pl.flow.feedback.kind;
+        if (fk === 'ok1' || fk === 'ng1') uiLogAttempt({ st: 's1', ok: fk === 'ok1', ans: (pl.q.options[ci] || {}).label, ex: qOpLabel(pl.q.op), et: pl.flow.feedback.t });
+      }
       uiAfterFlow();
       break;
     }
@@ -5773,6 +6311,20 @@ function uiOnClick(e) {
       uiS.exchange = null;
       break;
     }
+    case 'alcsv': {
+      // 解答の記録を CSV で（D-056）。読み込みは非同期なので、終わってから保存の画面を出す
+      const names = Object.fromEntries(uiS.data.profiles.map((p) => [p.id, p.name]));
+      a.alMsg = '書き出しています…';
+      uiAlAll().then((recs) => {
+        uiDownload('tani_kiroku_' + pgToday().replace(/-/g, '') + '.csv', alCsv(recs, names), 'text/csv');
+        a.alMsg = recs.length + '件を書き出しました。';
+        uiRender();
+      }).catch((err) => {
+        a.alMsg = '書き出せませんでした（' + String(err && err.message ? err.message : err) + '）';
+        uiRender();
+      });
+      break;
+    }
     case 'export': {
       uiDownload('keisan_backup_' + pgToday().replace(/-/g, '') + '.json', storeExportText(uiS.data));
       a.askSaved = true;
@@ -5782,6 +6334,16 @@ function uiOnClick(e) {
     case 'savedno': a.askSaved = false; a.msg = '保存できなかった場合は、もう一度書き出してください。'; break;
     case 'exportbroken': uiDownload('keisan_broken_' + pgToday().replace(/-/g, '') + '.txt', uiS.rawBroken || ''); break;
     case 'importcancel': a.importPlan = null; break;
+    case 'restorebroken': {
+      // とっておいた前の記録を、よみこみと同じ確かめの画面で もどす（D-057）
+      const bk = uiReadBroken();
+      const r = bk.raw ? storeParseImport(bk.raw) : { ok: false, errors: [bk.err || '記録がない'] };
+      if (r.ok) {
+        a.importPlan = { data: r.data, summary: storeImportSummary(uiS.data, r.data), fromBroken: true };
+        a.msg = null;
+      } else a.msg = 'もどせませんでした: ' + uiEsc(r.errors.slice(0, 3).join(' / '));
+      break;
+    }
     case 'importgo': {
       if (!a.importPlan) break;
       if (uiS.mode === 'normal' && !storeBackupBeforeImport(uiS.ctx.ls, uiS.data, Date.now())) {
@@ -5792,6 +6354,8 @@ function uiOnClick(e) {
       const prev = uiS.data;
       const next = storeAdoptImported(a.importPlan.data, uiS.ctx.rev);
       if (uiSave(next, { atomic: true })) {
+        // もどしたら、とっておいた写しは消す（同じ中身が今の記録になったため。今の記録の前の状態は「取り消す」用に とってある）
+        if (a.importPlan.fromBroken) uiS.ctx.ls.removeItem(STORE_KEY_BROKEN);
         a.msg = uiS.mode === 'normal' ? 'よみこみました。24時間以内なら「取り消す」で もどせます。' : 'よみこみました。ただし このブラウザでは記録が残りません。';
       } else {
         uiS.data = prev;
@@ -5956,6 +6520,10 @@ document.addEventListener('touchend', (e) => {
 document.addEventListener('focusin', (e) => {
   if (e.target && /^ans\d*$/.test(e.target.id || '')) uiS.lastInput = e.target.id;
 });
+// やめたタイミング（D-056）: 遊んでいる途中で画面を離れた・もどった
+document.addEventListener('visibilitychange', () => {
+  if (uiS.screen === 'play' && uiS.play) uiAlSession(document.visibilityState === 'hidden' ? 'hide' : 'show', uiS.play);
+});
 // 日をまたいで開いたままでも、ホームの「きょうの れんしゅう」・もくひょうを今日の内容にする（D-014 の確認で発見）
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible' && uiS.screen === 'home' && !uiS.blocked) uiRender();
@@ -5987,6 +6555,7 @@ function uiSwMaybeReload() {
 uiInitStore();
 uiRender();
 uiSwSetup();
+uiAlOpen(); // 解答の記録の入れ物を先に開いておく（D-056）
 
 }
 })();
