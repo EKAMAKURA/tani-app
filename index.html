@@ -164,6 +164,11 @@ table.place td.lab { border: none; font-size: 18px; text-align: right; width: au
 .hl-card { display: flex; align-items: center; gap: 12px; margin: 10px 0; padding: 12px 14px; border: 3px solid #f5c242; border-radius: 16px; background: #fff8e1; }
 .hl-tag { display: inline-block; font-size: .85em; font-weight: bold; color: #fff; background: #e0533b; border-radius: 999px; padding: 1px 10px; }
 .hl-text { margin-top: 4px; font-size: 1.15em; font-weight: bold; }
+/* ハグの おまけの おわり・内緒の おまけ（D-058） */
+.hug-end { margin: 8px 0; padding: 8px 12px; border: 2px dashed #b8c2d6; border-radius: 14px; background: #f3f5fa; color: #4a5670; text-align: center; }
+.secret { border-color: #ff5c8a; background: #fff0f5; }
+.secret-tag { display: inline-block; padding: 2px 12px; border-radius: 999px; background: #ff5c8a; color: #fff; font-weight: bold; animation: rs-beat .8s ease-in-out 3; }
+@media (prefers-reduced-motion: reduce) { .secret-tag { animation: none; } }
 .chara-row { display: flex; justify-content: center; gap: 18px; margin: 4px 0 8px; }
 .chara-cheer { animation: chara-hop .6s ease-in-out infinite alternate; }
 @media (prefers-reduced-motion: reduce) { .chara-cheer { animation: none; } }
@@ -1073,7 +1078,7 @@ const RS_DEFAULT = {
   prizes: [{ yen: 10, w: 12 }, { yen: 20, w: 4 }, { yen: 50, w: 2 }, { yen: 100, w: 1 }, { yen: 0, item: 'あめ 1こ', w: 10 }, { yen: 0, item: 'おとんぴんの ハグ（大当たり！）', w: 1 }, { yen: 0, item: 'ゲーム時間 5分 延長', w: 5 }, { yen: 50, item: 'おとんぴんの かたもみ 100回で 50円', w: 1 }],
   last: 100,
   monthCap: 1500, // D-052: 1人 1か月の お金の当たりの上限（円）。0 なら上限なし
-  omake: 'おとんぴんとの ハグ', // D-053: どの くじにも つく おまけ。'' なら なし。D-054: 引く前には出さない（引いたあとだけ出す）
+  omake2: '', // D-058: どの くじにも つく おまけ（'' なら なし）。前の omake（おとんぴんとの ハグ。D-053・D-054）は おわり
 };
 
 // D-054: 引く前の箱の中身に出さない当たり（ハグ）。引いたあとは ふつうに出す
@@ -1089,9 +1094,16 @@ function rsPrizeTier(prize) {
   return 'small';
 }
 
-// どの くじにも つく おまけ（D-053）。設定に無いとき（前に保存した設定）は既定の値。'' なら なし
+// どの くじにも つく おまけ（D-053）。D-058 で「おとんぴんとの ハグ」の おまけは本当に おわりにした。
+// 前に保存した設定の omake は使わず、新しい omake2（既定 ''）だけを見る。'' なら なし
 function rsOmake(cfg) {
-  return typeof cfg.omake === 'string' ? cfg.omake : RS_DEFAULT.omake;
+  return typeof cfg.omake2 === 'string' ? cfg.omake2 : RS_DEFAULT.omake2;
+}
+
+// 内緒の おまけ（D-058）: このあと引いた 5回目・10回目に つく。当たるまで どこにも出さない
+const RS_SECRET = { item: 'おとんぴんとの ふれあいの時間 5秒', at: [5, 10] };
+function rsSecretAt(n) {
+  return RS_SECRET.at.includes(n) ? RS_SECRET.item : null;
 }
 const RS_ITEM_MAX = 30; // 品物の名前の長さ（D-051 で 20 → 30）
 
@@ -1112,6 +1124,7 @@ function rsValidate(cfg) {
   else if (cfg.prizes.some((x) => x.item !== undefined && (typeof x.item !== 'string' || x.item.length < 1 || x.item.length > RS_ITEM_MAX))) e.push('品物の名前が不正');
   if (cfg.monthCap !== undefined && !isInt(cfg.monthCap, 0, 1000000)) e.push('1か月の上限が不正');
   if (cfg.omake !== undefined && (typeof cfg.omake !== 'string' || cfg.omake.length > RS_ITEM_MAX)) e.push('おまけが不正');
+  if (cfg.omake2 !== undefined && (typeof cfg.omake2 !== 'string' || cfg.omake2.length > RS_ITEM_MAX)) e.push('おまけが不正');
   else if (cfg.prizes.reduce((s, x) => s + x.w, 0) > RS_MAX_TICKETS) e.push('枚数の合計が多すぎる');
   return e;
 }
@@ -1368,6 +1381,8 @@ function storeValidate(d) {
       // stat は任意（D-056。成長の要約）。q: { キー: [日付, 正誤] }、d: { 日付: { 分野: [4つの整数] } }
       if (p.stat !== undefined && (!isObj(p.stat) || (p.stat.q !== undefined && (!isObj(p.stat.q) || Object.values(p.stat.q).some((v) => !Array.isArray(v) || v.length !== 2 || typeof v[0] !== 'string' || !isDate(v[0]) || typeof v[1] !== 'boolean')))
         || (p.stat.d !== undefined && (!isObj(p.stat.d) || Object.entries(p.stat.d).some(([k, v]) => !isDate(k) || !isObj(v) || Object.values(v).some((c) => !Array.isArray(c) || c.length !== 4 || c.some((x) => !isInt0(x)))))))) w('stat が不正');
+      // rsN は任意（D-058。内緒の おまけを数えるための、このあと引いた くじの回数）
+      if (p.rsN !== undefined && !isInt0(p.rsN)) w('rsN が不正');
       // rbox は任意（D-018。くじの箱）
       if (p.rbox !== undefined && (!isObj(p.rbox) || !Number.isInteger(p.rbox.no) || p.rbox.no < 1 || !Array.isArray(p.rbox.left)
         || p.rbox.left.some((n) => !isInt0(n)) || typeof p.rbox.last !== 'boolean' || typeof p.rbox.sig !== 'string')) w('rbox が不正');
@@ -1652,7 +1667,7 @@ function storeSetRewardSlot(data, cfg) {
   const errs = rsValidate(cfg);
   if (errs.length) throw new Error('storeSetRewardSlot: ' + errs.join(' / '));
   const d = storeClone(data);
-  d.rewardSlot = { cost: cfg.cost, prizes: cfg.prizes.map((x) => ({ yen: x.yen, w: x.w, ...(x.item ? { item: x.item } : {}) })), last: cfg.last || 0, monthCap: rsMonthCap(cfg), omake: rsOmake(cfg) };
+  d.rewardSlot = { cost: cfg.cost, prizes: cfg.prizes.map((x) => ({ yen: x.yen, w: x.w, ...(x.item ? { item: x.item } : {}) })), last: cfg.last || 0, monthCap: rsMonthCap(cfg), omake2: rsOmake(cfg) };
   return d;
 }
 
@@ -1689,12 +1704,17 @@ function storeSpinReward(data, pid, draw, nowIso) {
   const maxYen = storeRsMaxYen(data, pid, nowIso);
   if (maxYen !== null && draw.prize.yen > maxYen) return { ok: false, reason: 'over_cap', data };
   const prize = draw.prize;
+  let secret = null;
   const d = storeWithProfile(data, pid, (p) => {
     p.available -= cost;
     p.rbox = draw.box;
     p.exchanges = [...p.exchanges, { date: nowIso, rewardName: (prize.last ? 'くじ ラストワン ' : 'くじ ') + rsPrizeLabel(prize), cost, yen: prize.yen }];
+    // 内緒の おまけ（D-058）: このあと引いた回数が 5回目・10回目なら つける。記録にも残す（保護者が見られるように）
+    p.rsN = (p.rsN || 0) + 1;
+    secret = rsSecretAt(p.rsN);
+    if (secret) p.exchanges = [...p.exchanges, { date: nowIso, rewardName: 'くじの ひみつの おまけ ' + secret, cost: 0, yen: 0 }];
   });
-  return { ok: true, data: d, prize };
+  return { ok: true, data: d, prize, secret };
 }
 
 function storeSetRewards(data, rewards) {
@@ -2057,7 +2077,8 @@ function charaLiterSvg() {
 // 表情は結果で変える（avMoodFromResult・avMood）。まちがえたときも がっかりではなく「がんばるぞー」（fight）。
 
 // genki: 元気（まだ今日やっていない・はじめて）／star: 全問正解／happy: いい点／normal: ふつう（問題を解いている間）／fight: がんばるぞー
-const AV_MOODS = ['genki', 'star', 'happy', 'normal', 'fight'];
+// sad（しょんぼり）は D-058 の「ハグの おまけは おわりました」の絵だけに使う（結果の表情には使わない）
+const AV_MOODS = ['genki', 'star', 'happy', 'normal', 'fight', 'sad'];
 
 const SKIN = '#ffe2cc';
 const INK = '#4a3428';
@@ -2080,6 +2101,10 @@ function avEyes(mood, big) {
       if (r > 6) s += '<circle cx="' + (x - r * 0.35) + '" cy="' + (EY + r * 0.45) + '" r="' + (r * 0.18) + '" fill="#fff"/>';
     }
   }
+  // しょんぼり: 内がわが上がった まゆ（D-058）
+  if (mood === 'sad') {
+    s += '<path d="M' + (EL - 9) + ' ' + (EY - 10) + ' l15 -5 M' + (ER + 9) + ' ' + (EY - 10) + ' l-15 -5" stroke="' + INK + '" stroke-width="3" stroke-linecap="round"/>';
+  }
   // がんばるぞー: きりっとした まゆ
   if (mood === 'fight') {
     s += '<path d="M' + (EL - 9) + ' ' + (EY - 15) + ' l15 5 M' + (ER + 9) + ' ' + (EY - 15) + ' l-15 5" stroke="' + INK + '" stroke-width="3.6" stroke-linecap="round"/>';
@@ -2089,6 +2114,7 @@ function avEyes(mood, big) {
 
 function avMouth(mood, wide) {
   const k = wide ? 1.4 : 1;
+  if (mood === 'sad') return '<path d="M' + (60 - 6 * k) + ' 80 q' + 6 * k + ' -6 ' + 12 * k + ' 0" fill="none" stroke="' + INK + '" stroke-width="2.6" stroke-linecap="round"/>';
   if (mood === 'genki') {
     return '<path d="M' + (60 - 9 * k) + ' 75 q' + 9 * k + ' ' + 14 * k + ' ' + 18 * k + ' 0 z" fill="#c4525a"/>' +
       '<path d="M' + (60 - 4 * k) + ' ' + (75 + 8 * k) + ' q' + 4 * k + ' -3 ' + 8 * k + ' 0" fill="#f28b8b"/>';
@@ -2126,6 +2152,11 @@ function avFist(x, y) {
 }
 
 function avExtra(mood) {
+  // しょんぼり: なみだ と、頭の上の たて線（D-058）
+  if (mood === 'sad') {
+    return '<path d="M' + (ER + 4) + ' ' + (EY + 7) + ' q-5 8 0 11 q5 -3 0 -11 z" fill="#7ec8ff"/>' +
+      '<path d="M44 6 v10 M60 2 v12 M76 6 v10" stroke="#9aa8c4" stroke-width="3" stroke-linecap="round"/>';
+  }
   if (mood === 'star') return avSpark(14, 30, 8) + avSpark(106, 22, 7) + avSpark(108, 98, 6);
   if (mood === 'happy') return avSpark(108, 30, 6) + avSpark(12, 40, 5);
   if (mood === 'genki') {
@@ -2205,7 +2236,7 @@ const AV_PARTS = {
     body: () => avBody('#f2a7b8', 56, null) + '<path d="M48 94 L60 112 L72 94" fill="#fff"/><path d="M60 112 V138" stroke="#e48aa0" stroke-width="2"/>' +
       '<circle cx="60" cy="122" r="2" fill="#e48aa0"/><circle cx="60" cy="130" r="2" fill="#e48aa0"/>',
     front: (c) => '<path d="M22 64 Q20 18 60 19 Q100 18 98 64 Q96 44 86 38 Q60 50 38 38 Q26 46 22 64 Z" fill="' + c + '"/>',
-    face: (mood) => (mood === 'fight' ? '' : '<path d="M39 52 q8 -4 15 0 M66 52 q8 -4 15 0" fill="none" stroke="' + INK + '" stroke-width="2" stroke-linecap="round"/>') +
+    face: (mood) => (mood === 'fight' || mood === 'sad' ? '' : '<path d="M39 52 q8 -4 15 0 M66 52 q8 -4 15 0" fill="none" stroke="' + INK + '" stroke-width="2" stroke-linecap="round"/>') +
       '<circle cx="22" cy="76" r="2.6" fill="#f5c242"/><circle cx="98" cy="76" r="2.6" fill="#f5c242"/>',
   },
   // おとんぴん: メガネ・短髪（おでこ広め）・太め・おもしろい。つりが好き
@@ -2214,7 +2245,7 @@ const AV_PARTS = {
     back: () => '',
     body: () => '<ellipse cx="60" cy="122" rx="38" ry="28" fill="#7dbf6a"/><path d="M50 96 l10 10 l10 -10" fill="none" stroke="#5a9a4a" stroke-width="3"/>',
     front: (c) => '<path d="M23 58 Q22 20 60 20 Q98 20 97 58 Q95 44 90 40 Q84 31 72 32 Q66 36 60 33 Q54 36 48 32 Q36 31 30 40 Q25 44 23 58 Z" fill="' + c + '"/>',
-    face: (mood) => avGlasses('#222', true) + (mood === 'fight' ? '' : '<path d="M38 50 h16 M66 50 h16" stroke="' + INK + '" stroke-width="3.4" stroke-linecap="round"/>'),
+    face: (mood) => avGlasses('#222', true) + (mood === 'fight' || mood === 'sad' ? '' : '<path d="M38 50 h16 M66 50 h16" stroke="' + INK + '" stroke-width="3.4" stroke-linecap="round"/>'),
     item: () => '<path d="M16 138 L8 60" stroke="#8a5a2b" stroke-width="3" stroke-linecap="round"/><path d="M8 60 Q4 80 12 96" fill="none" stroke="#999" stroke-width="1"/>' +
       '<g transform="translate(12 100)"><ellipse cx="0" cy="4" rx="8" ry="4.5" fill="#6fa8dc"/><path d="M7 4 l6 -4 v8 z" fill="#6fa8dc"/><circle cx="-4" cy="3" r="1.2" fill="#222"/></g>',
   },
@@ -4144,7 +4175,7 @@ function skQLabel(qk) {
   return s;
 }
 
-globalThis.KR = { decMake, decShift, decToString, decFromString, decParseInput, decEquals, decDigits, decFromFraction, decGcd, UNIT_LEVELS, UNIT_PAIRS, unitExp, unitItemsAll, unitItems, unitItemByKey, unitLadder, rngCrypto, qPick, qShuffle, qAllowedTypes, qMakeS, qOpLabel, qApplyOp, qOptions, qMakeQuestion, qMakeDrill, qCheck, qFlowStart, qFlowHint, qFlowChoose, qFlowInput, qFlowRecord, qFlowFirstRecord, qFlowRetried, PG_STREAK_TO_DOWN, PG_RECENT_MAX, PG_CHECK_INTERVAL_DAYS, PG_SESSION_SIZE, PG_MAX_CHECKS, PG_SLIP_DAYS, PG_PROBE_MAX, pgToday, pgDaysBetween, pgNewItem, pgMastered, pgRecord, pgRecordProbe, pgPlace, pgMarks, pgIsCheckDue, pgWeight, pgPickNormal, pgMarkProbes, pgLevelProgress, pgEvents, pgNextStep, pgMasteredKeys, pgPickL4, pgL4Ready, pgL4Need, pgWeakKeys, pgPickReview, pgJumpKeys, pgPickJump, pgRecordJump, SLOT_SYMBOLS, SLOT_REEL, SLOT_REEL_RIGHT, SLOT_REVIEW_MULT, slotReviewBonus, SLOT_JUMP_MULT, slotJumpBonus, SLOT_DRILL_GIVES_SLOT, slotCompute, slotFormula, slotSpin, SLOT_THEMES, slotThemesFor, RS_DEFAULT, rsHiddenBeforeDraw, rsPrizeTier, rsOmake, RS_ITEM_MAX, rsPrizeLabel, RS_MAX_TICKETS, rsValidate, rsExpected, rsSig, rsNewBox, rsBoxEmpty, rsCurrentBox, rsMonthCap, rsCanDraw, rsDraw, SLOT_AN_REEL, slotAnzanReel, slotSpinAnzan, STORE_SCHEMA, STORE_KEY, STORE_KEY_BROKEN, STORE_KEY_BEFORE_IMPORT, STORE_KEY_LOCK, STORE_LOCK_TTL_MS, STORE_SESSIONS_MAX, STORE_UNDO_HOURS, STORE_PREFIX_KEY_RE, STORE_LOG_MAX, STORE_LOG_KINDS, STORE_BEST_MAX, STORE_DEFAULT_NAMES, STORE_RS_COST_DEFAULT, storeUpgrade, storeClone, storeInitial, storeValidate, storeLoad, storeLockAcquire, storeLockRelease, storeSave, storeProfile, storeSetItem, storeSetPrefix, storeApplyTime, storeApplyMemtest, storeApplyBonus, storeAddLog, storeSetRank, storeSetUnlocked, storeSetClock, storeSetWord, storeSetMeaning, storeAddDrill, storeApplySession, storeClearPending, storeExchange, storeRsCost, storeSetRsCost, storeRewardSlot, storeSetRewardSlot, storeMonthYen, storeRsMaxYen, storeSpinReward, storeSetRewards, storeRename, storeSetTheme, storeResetProfile, storeResetAll, storeMarkExported, storeExportText, storeParseImport, storeImportSummary, storeBackupBeforeImport, storeReadBeforeImport, storeClearBeforeImport, storeAdoptImported, storeSetAnzanBest, storeSetStat, CHARA_LIST, CHARA_MOODS, CHARA_LINES, charaLine, charaForLevel, charaSvg, charaLiterSvg, AV_MOODS, AV_IDS, avatarSvg, avMoodFromResult, avMood, avIsFirst, PREFIXES, PREFIX_KINDS, PREFIX_BOX_MAX, prefixById, prefixKeys, prefixFactorLabel, prefixMakeQuestion, prefixRecord, prefixLearned, prefixPick, prefixTableHtml, MN_DONE_BOX, MEANING, mnById, mnForLevel, mnMakeQuestion, mnRecord, mnDone, mnNextFor, mnLevelDone, WD_DONE_BOX, WORD, wdById, wdMakeQuestion, wdRecord, wdDone, wdKeysFor, wdPick, REAL, realById, realPick, realMakeQuestion, whyChain, whyFactor, whyMoney, CP_MAX_K, cpPairs, cpCompare, cpNum, cpFmt, cpMakeQuestion, cpPick, AN_KINDS, AN_SESSION_SIZE, anMakeQuestion, anMakeSet, anCheck, AL_MAX_PER, AL_MS_MAX, alQKey, alAttempt, AL_EVENTS, alSession, alPruneCount, AL_CSV_COLS, alCsv, GR_Q_MAX, GR_D_MAX, GR_FIRST_DAYS, GR_RECENT_DAYS, GR_MIN_N, GR_ACC_UP, GR_TIME_DOWN, GR_GROUP_NAMES, grGroup, grRecord, grCompare, CK_FACTORS, CK_SESSION_SIZE, CK_MAX_CHECKS, CK_ITEMS, ckById, ckOpLabel, ckOptions, ckMakeQuestion, ckFlowStart, ckFlowHint, ckFlowChoose, ckFlowInput, ckFlowRecord, ckFirstRecord, ckPick, ckHasWork, ckPickLabel, MT_POINTS, MT_MIN_MASTERED, MT_LOGIN_BONUS, MT_WEEK_STAMPS, MT_WEEK_BONUS, mtPoints, mtCandidates, mtAvailable, mtDoneToday, mtPick, mtWeekStart, mtWeekStamps, mtDueBonuses, TC_SECONDS, TC_DAILY_MAX, TC_UNLOCK_MASTERED, TC_WRONG_SHOW_MS, tcMakeQuestion, tcPoints, tcScore, tcCountToday, tcPointsFromScore, tcPointsFor, tcReady, coClockCleared, coClockMastered, coWordLevels, coLevelCleared, CO_RECENT_DAYS, CO_ERR_MIN, coRecentErrors, coLevelHasWork, coL4Available, coTimeAvailable, coRecommend, coSessionEvents, CO_RANKS, coRankStats, coRankIndex, coCheckWaiting, coLevelStages, CO_WEEK_KINDS, coWeekDone, CO_OTHER_MODES, CO_OTHER_DAILY_MAX, CO_OTHER_DAILY_MAX_BY, coOtherMax, coOtherLeft, coRealLevels, skList, skQLabel };
+globalThis.KR = { decMake, decShift, decToString, decFromString, decParseInput, decEquals, decDigits, decFromFraction, decGcd, UNIT_LEVELS, UNIT_PAIRS, unitExp, unitItemsAll, unitItems, unitItemByKey, unitLadder, rngCrypto, qPick, qShuffle, qAllowedTypes, qMakeS, qOpLabel, qApplyOp, qOptions, qMakeQuestion, qMakeDrill, qCheck, qFlowStart, qFlowHint, qFlowChoose, qFlowInput, qFlowRecord, qFlowFirstRecord, qFlowRetried, PG_STREAK_TO_DOWN, PG_RECENT_MAX, PG_CHECK_INTERVAL_DAYS, PG_SESSION_SIZE, PG_MAX_CHECKS, PG_SLIP_DAYS, PG_PROBE_MAX, pgToday, pgDaysBetween, pgNewItem, pgMastered, pgRecord, pgRecordProbe, pgPlace, pgMarks, pgIsCheckDue, pgWeight, pgPickNormal, pgMarkProbes, pgLevelProgress, pgEvents, pgNextStep, pgMasteredKeys, pgPickL4, pgL4Ready, pgL4Need, pgWeakKeys, pgPickReview, pgJumpKeys, pgPickJump, pgRecordJump, SLOT_SYMBOLS, SLOT_REEL, SLOT_REEL_RIGHT, SLOT_REVIEW_MULT, slotReviewBonus, SLOT_JUMP_MULT, slotJumpBonus, SLOT_DRILL_GIVES_SLOT, slotCompute, slotFormula, slotSpin, SLOT_THEMES, slotThemesFor, RS_DEFAULT, rsHiddenBeforeDraw, rsPrizeTier, rsOmake, RS_SECRET, rsSecretAt, RS_ITEM_MAX, rsPrizeLabel, RS_MAX_TICKETS, rsValidate, rsExpected, rsSig, rsNewBox, rsBoxEmpty, rsCurrentBox, rsMonthCap, rsCanDraw, rsDraw, SLOT_AN_REEL, slotAnzanReel, slotSpinAnzan, STORE_SCHEMA, STORE_KEY, STORE_KEY_BROKEN, STORE_KEY_BEFORE_IMPORT, STORE_KEY_LOCK, STORE_LOCK_TTL_MS, STORE_SESSIONS_MAX, STORE_UNDO_HOURS, STORE_PREFIX_KEY_RE, STORE_LOG_MAX, STORE_LOG_KINDS, STORE_BEST_MAX, STORE_DEFAULT_NAMES, STORE_RS_COST_DEFAULT, storeUpgrade, storeClone, storeInitial, storeValidate, storeLoad, storeLockAcquire, storeLockRelease, storeSave, storeProfile, storeSetItem, storeSetPrefix, storeApplyTime, storeApplyMemtest, storeApplyBonus, storeAddLog, storeSetRank, storeSetUnlocked, storeSetClock, storeSetWord, storeSetMeaning, storeAddDrill, storeApplySession, storeClearPending, storeExchange, storeRsCost, storeSetRsCost, storeRewardSlot, storeSetRewardSlot, storeMonthYen, storeRsMaxYen, storeSpinReward, storeSetRewards, storeRename, storeSetTheme, storeResetProfile, storeResetAll, storeMarkExported, storeExportText, storeParseImport, storeImportSummary, storeBackupBeforeImport, storeReadBeforeImport, storeClearBeforeImport, storeAdoptImported, storeSetAnzanBest, storeSetStat, CHARA_LIST, CHARA_MOODS, CHARA_LINES, charaLine, charaForLevel, charaSvg, charaLiterSvg, AV_MOODS, AV_IDS, avatarSvg, avMoodFromResult, avMood, avIsFirst, PREFIXES, PREFIX_KINDS, PREFIX_BOX_MAX, prefixById, prefixKeys, prefixFactorLabel, prefixMakeQuestion, prefixRecord, prefixLearned, prefixPick, prefixTableHtml, MN_DONE_BOX, MEANING, mnById, mnForLevel, mnMakeQuestion, mnRecord, mnDone, mnNextFor, mnLevelDone, WD_DONE_BOX, WORD, wdById, wdMakeQuestion, wdRecord, wdDone, wdKeysFor, wdPick, REAL, realById, realPick, realMakeQuestion, whyChain, whyFactor, whyMoney, CP_MAX_K, cpPairs, cpCompare, cpNum, cpFmt, cpMakeQuestion, cpPick, AN_KINDS, AN_SESSION_SIZE, anMakeQuestion, anMakeSet, anCheck, AL_MAX_PER, AL_MS_MAX, alQKey, alAttempt, AL_EVENTS, alSession, alPruneCount, AL_CSV_COLS, alCsv, GR_Q_MAX, GR_D_MAX, GR_FIRST_DAYS, GR_RECENT_DAYS, GR_MIN_N, GR_ACC_UP, GR_TIME_DOWN, GR_GROUP_NAMES, grGroup, grRecord, grCompare, CK_FACTORS, CK_SESSION_SIZE, CK_MAX_CHECKS, CK_ITEMS, ckById, ckOpLabel, ckOptions, ckMakeQuestion, ckFlowStart, ckFlowHint, ckFlowChoose, ckFlowInput, ckFlowRecord, ckFirstRecord, ckPick, ckHasWork, ckPickLabel, MT_POINTS, MT_MIN_MASTERED, MT_LOGIN_BONUS, MT_WEEK_STAMPS, MT_WEEK_BONUS, mtPoints, mtCandidates, mtAvailable, mtDoneToday, mtPick, mtWeekStart, mtWeekStamps, mtDueBonuses, TC_SECONDS, TC_DAILY_MAX, TC_UNLOCK_MASTERED, TC_WRONG_SHOW_MS, tcMakeQuestion, tcPoints, tcScore, tcCountToday, tcPointsFromScore, tcPointsFor, tcReady, coClockCleared, coClockMastered, coWordLevels, coLevelCleared, CO_RECENT_DAYS, CO_ERR_MIN, coRecentErrors, coLevelHasWork, coL4Available, coTimeAvailable, coRecommend, coSessionEvents, CO_RANKS, coRankStats, coRankIndex, coCheckWaiting, coLevelStages, CO_WEEK_KINDS, coWeekDone, CO_OTHER_MODES, CO_OTHER_DAILY_MAX, CO_OTHER_DAILY_MAX_BY, coOtherMax, coOtherLeft, coRealLevels, skList, skQLabel };
 if (typeof document !== 'undefined') {
 // ---- src/ui/app.js ----
 // ui/app.js — 画面の描画とイベント。logic の関数は同じスコープに連結されている（build.mjs）。設計 §9
@@ -5802,7 +5833,8 @@ function uiRewards() {
     h += '<div class="reel big-reel' + (sp.shown ? ' reel-' + tier : '') + (longName ? ' reel-long' : '') + '" id="rs-reel">' + (sp.shown ? uiEsc(rsPrizeLabel(sp.prize)) : '?') + '</div>';
     if (sp.shown) {
       h += '<p class="fb ok" style="text-align:center">' + (sp.prize.last ? '<b>ラストワン賞！</b> ' : '') + '<b>' + uiEsc(rsPrizeLabel(sp.prize)) + '</b> 当たり！ おとなの人に見せてね。</p>';
-      if (rsOmake(rs)) h += uiOmakeHtml(rsOmake(rs)); // D-053
+      if (rsOmake(rs)) h += uiOmakeHtml(rsOmake(rs)); // D-053（D-058 から 既定は なし）
+      if (sp.secret) h += uiSecretHtml(sp.secret); // 内緒の おまけ（D-058）
       if (rsBoxEmpty(p.rbox)) h += '<p class="muted" style="text-align:center">箱がからっぽになった。次は新しい箱だよ。</p>';
       h += '<p style="text-align:center"><button class="primary big" data-act="rsdone">OK</button></p>';
     }
@@ -5817,7 +5849,7 @@ function uiRewards() {
   const maxYen = storeRsMaxYen(uiS.data, uiS.pid, uiNowIso());
   const canDraw = rsCanDraw(rs, p.rbox, maxYen);
   h += '<div class="card rs"><h3>ごほうびくじ（1回 ' + rsCost + ' ポイント）</h3>';
-  if (rsOmake(rs)) h += '<p class="fb info omake-end">お知らせ: 期間限定の おまけ「' + uiEsc(rsOmake(rs)) + '」は <b>おわりました</b>。</p>'; // D-054
+  h += uiHugEndHtml(); // D-058: ハグの おまけは 本当に おわりました
   h += uiBoxHtml(rs, rsCurrentBox(rs, p.rbox));
   if (maxYen !== null) {
     h += '<p class="muted">今月の お金の当たり: あと <b>' + maxYen + '円</b>（1か月 ' + rsMonthCap(rs) + '円まで）</p>';
@@ -5870,6 +5902,21 @@ function uiCelebrate(tier) {
     return h;
   }
   return h + '</div><div class="win-banner win-mid" aria-hidden="true"><div class="midwin">当たり！</div></div>';
+}
+
+// お知らせ: おとんぴんとの ハグの おまけは 本当に おわりました（ざんねん）。しょんぼりした 2人と われたハート（D-058）
+function uiHugEndHtml() {
+  const p = uiProfile();
+  const me = p && AV_IDS.includes(p.id) && p.id !== 'p5' ? avatarSvg(p.id, 'sad', 56) : '';
+  const broken = '<svg class="heart-broken" viewBox="0 0 40 36" width="40" height="36" aria-hidden="true"><path d="M19 9 C 17 3 10 1 6 7 C 0 14 4 22 18 33 L 21 22 L 16 16 L 21 10 Z" fill="#b8c2d6"/><path d="M21 9 C 23 3 30 1 34 7 C 40 14 36 22 22 33 L 25 22 L 20 16 L 25 10 Z" fill="#b8c2d6"/></svg>';
+  return '<div class="hug-end"><div class="omake-hug">' + me + broken + avatarSvg('p5', 'sad', 56) + '</div><p>お知らせ: おとんぴんとの ハグの おまけは <b>本当に おわりました</b>（ざんねん…）。</p></div>';
+}
+
+// 内緒の おまけ（D-058）: 当たったときだけ出す。キャラ 2人と ハート、きらきら
+function uiSecretHtml(name) {
+  const p = uiProfile();
+  const me = p && AV_IDS.includes(p.id) && p.id !== 'p5' ? avatarSvg(p.id, 'star', 64) : '';
+  return '<div class="omake omake-big secret"><div class="secret-tag">ひみつの おまけ！</div><div class="omake-hug">' + me + '<svg class="heart" viewBox="0 0 40 36" width="40" height="36" aria-hidden="true"><path d="M20 34 C 4 22 0 14 6 7 C 11 1 18 3 20 9 C 22 3 29 1 34 7 C 40 14 36 22 20 34 Z" fill="#ff5c8a"/></svg>' + avatarSvg('p5', 'star', 64) + '</div><p>＋ <b>' + uiEsc(name) + '</b></p><p class="muted">おとなの人に見せてね。</p></div>';
 }
 
 // おまけの絵: 自分のキャラと おとんぴんが ハートで ハグ（D-054: 期間限定の札は出さない）
@@ -6014,6 +6061,8 @@ function uiAdult() {
     h += '<div class="row">当たり' + (i + 1) + ': <input type="number" id="rs-yen-' + i + '" value="' + x.yen + '" min="0" step="1"> 円・名前 <input type="text" id="rs-item-' + i + '" value="' + uiEsc(x.item || '') + '" maxlength="' + RS_ITEM_MAX + '" placeholder="例: あめ 1こ"> × <input type="number" id="rs-w-' + i + '" value="' + x.w + '" min="1" step="1"> 枚</div>';
   }
   h += '<div class="row">ラストワン（最後の 1枚）: <input type="number" id="rs-last" value="' + (rs.last || 0) + '" min="0" step="1"> 円（0 なら なし）</div>';
+  // 内緒の おまけ（D-058）: 保護者画面だけに出す
+  h += '<p class="muted">ひみつの おまけ: 「' + uiEsc(RS_SECRET.item) + '」を、このあと引いた ' + RS_SECRET.at.join('回目・') + '回目に つけます（子どもの画面には 当たるまで出ません）。' + d.profiles.map((pr) => uiEsc(pr.name) + ' ' + (pr.rsN || 0) + '回').join('・') + '</p>';
   h += '<div class="row">どの くじにも つく おまけ: <input type="text" id="rs-omake" value="' + uiEsc(rsOmake(rs)) + '" maxlength="' + RS_ITEM_MAX + '"> （空なら なし。くじを引いたあとだけ出る。引く前の画面と 箱の中身には ハグを出さない）</div>';
   h += '<div class="row">1人 1か月の お金の上限: <input type="number" id="rs-cap" value="' + rsMonthCap(rs) + '" min="0" step="1"> 円（0 なら 上限なし。届いたら、その月は品物の札だけ）</div>';
   // メンバーごとの 1回のポイント（D-043）。空なら上の「1回」の値
@@ -6047,7 +6096,7 @@ function uiReadRewardSlotForm() {
   }
   const cap = num('rs-cap');
   const om = document.getElementById('rs-omake');
-  return { cost: num('rs-cost'), prizes, last: num('rs-last') || 0, monthCap: cap === null ? RS_DEFAULT.monthCap : cap, omake: om ? om.value.trim() : rsOmake(storeRewardSlot(uiS.data)) };
+  return { cost: num('rs-cost'), prizes, last: num('rs-last') || 0, monthCap: cap === null ? RS_DEFAULT.monthCap : cap, omake2: om ? om.value.trim() : rsOmake(storeRewardSlot(uiS.data)) };
 }
 
 function uiRunRewardSpin() {
@@ -6281,7 +6330,7 @@ function uiOnClick(e) {
       const r = storeSpinReward(uiS.data, uiS.pid, draw, now);
       // 保存できたときだけ回す（atomic）
       if (r.ok && uiSave(r.data, { atomic: true })) {
-        uiS.rspin = { prize: r.prize, shown: false };
+        uiS.rspin = { prize: r.prize, shown: false, secret: r.secret || null };
         uiRunRewardSpin();
       } else if (r.ok) a.msg = '保存できなかったので、回すのをやめました。';
       break;
