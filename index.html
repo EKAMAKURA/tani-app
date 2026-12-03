@@ -169,6 +169,20 @@ table.place td.lab { border: none; font-size: 18px; text-align: right; width: au
 .secret { border-color: #ff5c8a; background: #fff0f5; }
 .secret-tag { display: inline-block; padding: 2px 12px; border-radius: 999px; background: #ff5c8a; color: #fff; font-weight: bold; animation: rs-beat .8s ease-in-out 3; }
 @media (prefers-reduced-motion: reduce) { .secret-tag { animation: none; } }
+/* とくべつ単元「はやさ」（D-059） */
+.sp-head { font-weight: bold; color: #7a5a12; }
+.sp-tip { margin: 6px 0; padding: 6px 10px; border-radius: 10px; background: #eef5ff; border: 2px solid #9cc3f0; }
+.sp-tip.ng { background: #fff4e0; border-color: #f0b35a; }
+.sp-tip .steps { margin: 4px 0 0; padding-left: 1.6em; }
+.sp-fig { margin: 8px 0; text-align: center; }
+.sp-tri { display: inline-block; border: 3px solid var(--accent); border-radius: 14px; overflow: hidden; min-width: 220px; }
+.sp-tri > div:first-child { padding: 6px 10px; border-bottom: 3px solid var(--accent); font-weight: bold; }
+.sp-bot { display: flex; align-items: center; justify-content: space-around; padding: 6px 10px; font-weight: bold; }
+.sp-tri .on { background: #fff1c9; color: #c0392b; border-radius: 8px; padding: 0 6px; }
+.sp-formula { margin-top: 4px; font-weight: bold; }
+.sp-ladder { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 6px 0; flex-wrap: wrap; }
+.sp-ladder span { padding: 4px 10px; border: 2px solid var(--accent); border-radius: 10px; font-weight: bold; background: var(--bg); }
+.sp-ladder i { font-style: normal; font-size: .85em; line-height: 1.3; color: #555; }
 .chara-row { display: flex; justify-content: center; gap: 18px; margin: 4px 0 8px; }
 .chara-cheer { animation: chara-hop .6s ease-in-out infinite alternate; }
 @media (prefers-reduced-motion: reduce) { .chara-cheer { animation: none; } }
@@ -229,6 +243,13 @@ input[id^="ans"]:focus { outline: 3px solid var(--accent); outline-offset: 1px; 
   .opt-fig { flex-direction: column; gap: 2px; }
   .opt-txt { align-items: center; text-align: center; font-size: 17px; }
   .opt-txt span + span { font-size: 22px; }
+  /* はやさの図は スマホでは小さく（D-059） */
+  .sp-fig { margin: 4px 0; font-size: 15px; }
+  .sp-tri { min-width: 0; }
+  .sp-tri > div:first-child, .sp-bot { padding: 2px 8px; }
+  .sp-ladder { gap: 3px; margin: 3px 0; }
+  .sp-ladder span { padding: 2px 6px; }
+  .qtext.word { font-size: 20px; }
   .dock { position: sticky; bottom: 0; z-index: 5; background: var(--bg); padding: 6px 0 calc(6px + env(safe-area-inset-bottom)); border-top: 2px solid var(--line); }
   .dock .answer-row { font-size: 26px; gap: 8px; }
   .dock .answer-row input { width: 5em; padding: 4px 8px; }
@@ -1224,6 +1245,16 @@ function slotSpinAnzan(rng, correct, pid) {
   return { correct, midPos, rightPos: 0, mi, ri, ...slotCompute(correct, mi, ri), formula: slotFormula(correct, mi, ri) };
 }
 
+// じーじょの とくべつ単元「はやさ」の倍率（D-059）: 初級 ×1.5・中級 ×2・上級 ×2.5。整数で計算し、0.5 は切り上げ
+const SLOT_SPEED_MULT = { 1: { n: 3, d: 2, label: '1.5' }, 2: { n: 2, d: 1, label: '2' }, 3: { n: 5, d: 2, label: '2.5' }, 4: { n: 2, d: 1, label: '2' }, 5: { n: 3, d: 2, label: '1.5' } }; // 4 は なおし方 特訓、5 は 身近な はやさ
+function slotSpeedBonus(spin, level) {
+  const m = SLOT_SPEED_MULT[level];
+  if (!m) throw new Error('slotSpeedBonus: 級が不正 ' + level);
+  const points = Math.floor((2 * spin.points * m.n + m.d) / (2 * m.d));
+  const exact = (spin.points * m.n) % m.d === 0 ? '' : '（四捨五入）';
+  return { ...spin, points, formula: spin.formula + ' → ' + spin.points + ' × ' + m.label + exact + '（とくべつ単元 ボーナス）＝ ' + points };
+}
+
 // ---- src/logic/store.js ----
 // store.js — 保存データのスキーマ、検証、読み込み、保存（lock・rev）、ポイントと交換、書き出し・読み込み。設計 §8
 // ls は localStorage と同じ getItem/setItem/removeItem を持つもの（テストで差し替える）
@@ -1381,6 +1412,8 @@ function storeValidate(d) {
       // stat は任意（D-056。成長の要約）。q: { キー: [日付, 正誤] }、d: { 日付: { 分野: [4つの整数] } }
       if (p.stat !== undefined && (!isObj(p.stat) || (p.stat.q !== undefined && (!isObj(p.stat.q) || Object.values(p.stat.q).some((v) => !Array.isArray(v) || v.length !== 2 || typeof v[0] !== 'string' || !isDate(v[0]) || typeof v[1] !== 'boolean')))
         || (p.stat.d !== undefined && (!isObj(p.stat.d) || Object.entries(p.stat.d).some(([k, v]) => !isDate(k) || !isObj(v) || Object.values(v).some((c) => !Array.isArray(c) || c.length !== 4 || c.some((x) => !isInt0(x)))))))) w('stat が不正');
+      // speed は任意（D-059。はやさの 種類ごとの 1回目の答え）
+      if (p.speed !== undefined && (!isObj(p.speed) || Object.entries(p.speed).some(([k, v]) => !/^[a-z_]{3,20}$/.test(k) || !isObj(v) || !isInt0(v.ok) || !isInt0(v.ng)))) w('speed が不正');
       // rsN は任意（D-058。内緒の おまけを数えるための、このあと引いた くじの回数）
       if (p.rsN !== undefined && !isInt0(p.rsN)) w('rsN が不正');
       // rbox は任意（D-018。くじの箱）
@@ -1840,6 +1873,16 @@ function storeSetAnzanBest(data, pid, kind, ms) {
 function storeSetStat(data, pid, stat) {
   return storeWithProfile(data, pid, (p) => {
     p.stat = stat;
+  });
+}
+
+// はやさの 1回目の答えを数える（D-059）。ok はヒントなしの正解（呼ぶ側で決める）
+function storeAddSpeed(data, pid, type, ok) {
+  return storeWithProfile(data, pid, (p) => {
+    const s = { ...((p.speed || {})[type] || { ok: 0, ng: 0 }) };
+    if (ok) s.ok += 1;
+    else s.ng += 1;
+    p.speed = { ...(p.speed || {}), [type]: s };
   });
 }
 
@@ -3386,7 +3429,7 @@ const clampMs = (ms) => (Number.isFinite(ms) ? Math.max(0, Math.min(AL_MS_MAX, M
 
 // 問題の鍵（同じ問題を あとで見分けるため）。kind は ゲームの種類、id はその中の見分け
 function alQKey(kind, id) {
-  const P = { unit: 'u:', meaning: 'mn:', real: 'rl:', cmp: 'cp:', prefix: 'pf:', word: 'wd:', clock: 'ck:', drill: 'dr:', anzan: 'an:', time: 'tc:' };
+  const P = { unit: 'u:', meaning: 'mn:', real: 'rl:', cmp: 'cp:', prefix: 'pf:', word: 'wd:', clock: 'ck:', drill: 'dr:', anzan: 'an:', time: 'tc:', speed: 'sp:' };
   if (!P[kind]) throw new Error('alQKey: 種類が不正 ' + kind);
   return P[kind] + String(id);
 }
@@ -3458,7 +3501,7 @@ const GR_TIME_DOWN = 15; // 平均時間が何% 短くなったら「良くな�
 const GR_GROUP_NAMES = {
   conv1: '長さ（レベル1）', conv2: '面積（レベル2）', conv3: '体積・かさ（レベル3）', clock: '時間', prefix: 'キロ・ミリ',
   meaning: '単位の意味', word: '文章題', real: '身近なもの', cmp: '単位くらべ', drill: 'かけ算・わり算ドリル',
-  an1: '暗算 たし算', an2: '暗算 ひき算', an3: '暗算 かけ算', an4: '暗算 わり算', an5: '暗算 2けた', time: 'タイムチャレンジ',
+  an1: '暗算 たし算', an2: '暗算 ひき算', an3: '暗算 かけ算', an4: '暗算 わり算', an5: '暗算 2けた', time: 'タイムチャレンジ', speed: 'はやさ',
 };
 
 // 問題のキー（answers.js の alQKey）から分野
@@ -3472,7 +3515,7 @@ function grGroup(qk) {
     const k = s.charAt(3);
     return ['1', '2', '3', '4', '5'].includes(k) ? 'an' + k : null;
   }
-  const P = { 'ck:': 'clock', 'pf:': 'prefix', 'mn:': 'meaning', 'wd:': 'word', 'rl:': 'real', 'cp:': 'cmp', 'dr:': 'drill', 'tc:': 'time' };
+  const P = { 'ck:': 'clock', 'pf:': 'prefix', 'mn:': 'meaning', 'wd:': 'word', 'rl:': 'real', 'cp:': 'cmp', 'dr:': 'drill', 'tc:': 'time', 'sp:': 'speed' };
   for (const [k, g] of Object.entries(P)) if (s.startsWith(k)) return g;
   return null;
 }
@@ -3741,6 +3784,323 @@ function ckPickLabel(id) {
   return ckById(id).label;
 }
 
+
+// ---- src/logic/speed.js ----
+// speed.js — じーじょの とくべつ単元「はやさ」（速さ・時間・道のり。D-059）。設計 §13.55
+// 係数は units.js（km と m）と clock.js（時間・分・秒）から作る（ここに 1000・60 を書かない）。答えは正の整数。
+
+const SP_FOR = ['p2', 'p4', 'p5']; // この単元を出すメンバー（じーじょ。D-059 で おかんぴん・おとんぴん も）
+const SP_SESSION_SIZE = 5;
+const SP_DONE_OK = 3; // 1回目・ヒントなしの正解が この数で「できる」
+
+const SP_KM_M = 10 ** (unitExp(1, 'km') - unitExp(1, 'm')); // 1 km は何 m
+const SP_H_MIN = CK_FACTORS['時間>分']; // 1 時間は何分
+const SP_MIN_S = CK_FACTORS['分>秒']; // 1 分は何秒
+const SP_H_S = SP_H_MIN * SP_MIN_S; // 1 時間は何秒
+// 画面の図（はしご）に出す倍率
+const SP_FACTORS = { kmM: SP_KM_M, hMin: SP_H_MIN, minS: SP_MIN_S };
+
+const SP_LEVELS = [
+  { id: 1, name: '初級', sub: '図と式を 見ながら' },
+  { id: 2, name: '中級', sub: '時速・分速を 直す' },
+  { id: 3, name: '上級', sub: '秒速・2つの区間・小数の時間' },
+  { id: 4, name: 'なおし方 特訓', sub: '時速・分速・秒速を 直す', conv: true },
+  { id: 5, name: '身近な はやさ', sub: '新かん線・宇宙ステーション・アリ', real: true },
+];
+// なおし方 特訓（級 4）に出す 種類（やさしい順）
+const SP_CONV_TYPES = ['mpm_to_mph', 'mps_to_mpm', 'mpm_to_mps', 'mpm_to_kmh', 'kmh_to_mpm', 'kmh_to_mps', 'mps_to_kmh'];
+
+// 種類（できることリストの言葉にも使う）
+const SP_TYPES = [
+  { id: 'd_kmh', level: 1, name: '道のりを もとめられる（時速と 時間）' },
+  { id: 'v_kmh', level: 1, name: '速さを もとめられる（時速）' },
+  { id: 't_kmh', level: 1, name: 'かかる時間を もとめられる（時速）' },
+  { id: 'd_mpm', level: 1, name: '道のりを もとめられる（分速と 分）' },
+  { id: 'conv_t', level: 1, name: '時間と 分を 直せる' },
+  { id: 'mpm_to_mph', level: 1, name: '分速を「1時間に 何 m」に 直せる（×60）' },
+  { id: 'm_km', level: 1, name: '道のりの m を km に 直せる' },
+  { id: 'mps_to_mpm', level: 2, name: '秒速を 分速に 直せる（×60）' },
+  { id: 'mpm_to_mps', level: 2, name: '分速を 秒速に 直せる（÷60）' },
+  { id: 'd_kmh_min', level: 2, name: '時速と 分で 道のりを もとめられる' },
+  { id: 'mpm_to_kmh', level: 2, name: '分速を 時速に 直せる' },
+  { id: 'kmh_to_mpm', level: 2, name: '時速を 分速に 直せる' },
+  { id: 't_mpm_km', level: 2, name: '分速と km で かかる時間（分）を もとめられる' },
+  { id: 'kmh_to_mps', level: 3, name: '時速を 秒速に 直せる' },
+  { id: 'mps_to_kmh', level: 3, name: '秒速を 時速に 直せる' },
+  { id: 't_kmh_min', level: 3, name: '時速と km で かかる時間（分）を もとめられる' },
+  { id: 'two_legs', level: 3, name: '2つの区間の 道のりを たせる' },
+  { id: 'd_dec_h', level: 3, name: '小数の時間で 道のりを もとめられる' },
+  { id: 'real', level: 5, name: '身近な はやさが イメージできる' },
+];
+
+const spR = (rng, lo, hi) => lo + rng.int(hi - lo + 1);
+const spPick = (rng, list) => list[rng.int(list.length)];
+const SP_F = { d: '道のり ＝ 速さ × 時間', v: '速さ ＝ 道のり ÷ 時間', t: '時間 ＝ 道のり ÷ 速さ' };
+const SP_RIDE = [
+  { n: '自転車', lo: 8, hi: 18 },
+  { n: '車', lo: 30, hi: 60 },
+  { n: '電車', lo: 60, hi: 120 },
+];
+const SP_WALK = [50, 55, 60, 65, 70, 75, 80];
+// 時速（10倍した整数でもよい形で km）に合う 乗り物・人
+function spWho(kmh) {
+  if (kmh < 8) return '歩く人';
+  if (kmh < 25) return '自転車';
+  if (kmh < 80) return '車';
+  return '電車';
+}
+
+// 1問: { type, level, text, unit, answer, kind（d・v・t・conv）, formula, filled, steps, params }
+function spQ(type, text, unit, answer, kind, filled, steps, params) {
+  const t = SP_TYPES.find((x) => x.id === type);
+  return { type, level: t.level, text, unit, answer, kind, formula: SP_F[kind] || '', filled, steps, params };
+}
+
+const SP_GEN = {
+  d_kmh(rng) {
+    const s = spPick(rng, SP_RIDE);
+    const v = spR(rng, s.lo, s.hi);
+    const t = spR(rng, 2, 5);
+    return spQ('d_kmh', s.n + 'が 時速 ' + v + ' km で ' + t + ' 時間 走りました。道のりは 何 km？', 'km', v * t, 'd', v + ' × ' + t, [v + ' × ' + t + ' ＝ ' + v * t], { v, t });
+  },
+  v_kmh(rng) {
+    const s = spPick(rng, SP_RIDE);
+    const v = spR(rng, s.lo, s.hi);
+    const t = spR(rng, 2, 5);
+    const d = v * t;
+    return spQ('v_kmh', s.n + 'が ' + d + ' km を ' + t + ' 時間で 走りました。時速 何 km？', 'km', v, 'v', d + ' ÷ ' + t, [d + ' ÷ ' + t + ' ＝ ' + v], { d, t });
+  },
+  t_kmh(rng) {
+    const s = spPick(rng, SP_RIDE);
+    const v = spR(rng, s.lo, s.hi);
+    const t = spR(rng, 2, 5);
+    const d = v * t;
+    return spQ('t_kmh', s.n + 'が 時速 ' + v + ' km で ' + d + ' km 走ると、何 時間 かかる？', '時間', t, 't', d + ' ÷ ' + v, [d + ' ÷ ' + v + ' ＝ ' + t], { d, v });
+  },
+  d_mpm(rng) {
+    const v = spPick(rng, SP_WALK);
+    const t = spR(rng, 5, 20);
+    return spQ('d_mpm', '分速 ' + v + ' m で ' + t + ' 分 歩きました。道のりは 何 m？', 'm', v * t, 'd', v + ' × ' + t, [v + ' × ' + t + ' ＝ ' + v * t], { v, t });
+  },
+  conv_t(rng) {
+    const h = spR(rng, 2, 10);
+    const w = rng.int(3);
+    if (w === 2) {
+      const hh = spR(rng, 1, 5);
+      const mm = spPick(rng, [10, 15, 20, 30, 40, 45, 50]);
+      const ans = hh * SP_H_MIN + mm;
+      return spQ('conv_t', hh + ' 時間 ' + mm + ' 分は 何 分？', '分', ans, 'conv', hh + ' × ' + SP_H_MIN + ' ＋ ' + mm, [hh + ' 時間 ＝ ' + hh * SP_H_MIN + ' 分', hh * SP_H_MIN + ' ＋ ' + mm + ' ＝ ' + ans], { h: hh, mm, dir: 'hm2m' });
+    }
+    if (w === 0) return spQ('conv_t', h + ' 時間は 何 分？', '分', h * SP_H_MIN, 'conv', h + ' × ' + SP_H_MIN, ['1 時間 ＝ ' + SP_H_MIN + ' 分', h + ' × ' + SP_H_MIN + ' ＝ ' + h * SP_H_MIN], { h, dir: 'h2m' });
+    const m = h * SP_H_MIN;
+    return spQ('conv_t', m + ' 分は 何 時間？', '時間', h, 'conv', m + ' ÷ ' + SP_H_MIN, ['1 時間 ＝ ' + SP_H_MIN + ' 分', m + ' ÷ ' + SP_H_MIN + ' ＝ ' + h], { m, dir: 'm2h' });
+  },
+  mpm_to_mph(rng) {
+    const v = 10 * spR(rng, 5, 30);
+    const ans = v * SP_H_MIN;
+    return spQ('mpm_to_mph', spWho((ans) / SP_KM_M) + 'が 分速 ' + v + ' m で 進みます。1 時間では 何 m 進む？', 'm', ans, 'conv', v + ' × ' + SP_H_MIN,
+      ['1 時間 ＝ ' + SP_H_MIN + ' 分', v + ' × ' + SP_H_MIN + ' ＝ ' + ans], { v });
+  },
+  m_km(rng) {
+    const km = spR(rng, 2, 30);
+    const m = km * SP_KM_M;
+    return spQ('m_km', '道のり ' + m + ' m は、何 km？', 'km', km, 'conv', m + ' ÷ ' + SP_KM_M, ['1 km ＝ ' + SP_KM_M + ' m', m + ' ÷ ' + SP_KM_M + ' ＝ ' + km], { m });
+  },
+  mps_to_mpm(rng) {
+    const v = spR(rng, 1, 25);
+    const ans = v * SP_MIN_S;
+    return spQ('mps_to_mpm', spWho((v * SP_H_S) / SP_KM_M) + 'が 秒速 ' + v + ' m で 進みます。分速 何 m？', 'm', ans, 'conv', v + ' × ' + SP_MIN_S,
+      ['1 分 ＝ ' + SP_MIN_S + ' 秒', v + ' × ' + SP_MIN_S + ' ＝ ' + ans], { v });
+  },
+  mpm_to_mps(rng) {
+    const k = spR(rng, 1, 25);
+    const v = k * SP_MIN_S;
+    return spQ('mpm_to_mps', spWho((v * SP_H_MIN) / SP_KM_M) + 'が 分速 ' + v + ' m で 進みます。秒速 何 m？', 'm', k, 'conv', v + ' ÷ ' + SP_MIN_S,
+      ['1 分 ＝ ' + SP_MIN_S + ' 秒', v + ' ÷ ' + SP_MIN_S + ' ＝ ' + k], { v });
+  },
+  d_kmh_min(rng) {
+    const t = spPick(rng, [10, 12, 15, 20, 30]); // 60 を わり切る分
+    const k = SP_H_MIN / t;
+    const v = k * spR(rng, Math.ceil(30 / k), Math.floor(90 / k)); // 車の時速（k の倍数）
+    const ans = (v * t) / SP_H_MIN;
+    return spQ('d_kmh_min', '車が 時速 ' + v + ' km で ' + t + ' 分 走りました。道のりは 何 km？', 'km', ans, 'd', v + ' ÷ ' + k,
+      ['時速 ' + v + ' km は、' + SP_H_MIN + ' 分で ' + v + ' km', t + ' 分は ' + SP_H_MIN + ' 分の ' + k + '分の1', v + ' ÷ ' + k + ' ＝ ' + ans], { v, t });
+  },
+  mpm_to_kmh(rng) {
+    const v = 50 * spR(rng, 1, 30);
+    const m = v * SP_H_MIN;
+    const ans = m / SP_KM_M;
+    return spQ('mpm_to_kmh', spWho(ans) + 'が 分速 ' + v + ' m で 進みます。時速 何 km？', 'km', ans, 'conv', v + ' × ' + SP_H_MIN + ' ÷ ' + SP_KM_M,
+      ['1 時間（' + SP_H_MIN + ' 分）で ' + v + ' × ' + SP_H_MIN + ' ＝ ' + m + ' m', m + ' m ＝ ' + ans + ' km'], { v });
+  },
+  kmh_to_mpm(rng) {
+    const v = 3 * spR(rng, 1, 30);
+    const m = v * SP_KM_M;
+    const ans = m / SP_H_MIN;
+    return spQ('kmh_to_mpm', spWho(v) + 'が 時速 ' + v + ' km で 進みます。分速 何 m？', 'm', ans, 'conv', v + ' × ' + SP_KM_M + ' ÷ ' + SP_H_MIN,
+      [v + ' km ＝ ' + m + ' m', m + ' ÷ ' + SP_H_MIN + ' ＝ ' + ans], { v });
+  },
+  t_mpm_km(rng) {
+    let v;
+    let d;
+    do {
+      v = spPick(rng, [50, 60, 75, 80, 100, 125, 150, 200, 250]);
+      d = spR(rng, 1, 5);
+    } while ((d * SP_KM_M) % v !== 0);
+    const ans = (d * SP_KM_M) / v;
+    return spQ('t_mpm_km', '分速 ' + v + ' m で ' + d + ' km 進むと、何 分 かかる？', '分', ans, 't', d * SP_KM_M + ' ÷ ' + v,
+      [d + ' km ＝ ' + d * SP_KM_M + ' m', d * SP_KM_M + ' ÷ ' + v + ' ＝ ' + ans], { v, d });
+  },
+  kmh_to_mps(rng) {
+    const k = spR(rng, 1, 15);
+    const v = (SP_H_S * 5 * k) / SP_KM_M; // 18 の倍数（整数で計算）
+    const ans = (v * SP_KM_M) / SP_H_S;
+    return spQ('kmh_to_mps', spWho(v) + 'が 時速 ' + v + ' km で 進みます。秒速 何 m？', 'm', ans, 'conv', v + ' × ' + SP_KM_M + ' ÷ ' + SP_H_S,
+      [v + ' km ＝ ' + v * SP_KM_M + ' m', '1 時間 ＝ ' + SP_H_MIN + ' × ' + SP_MIN_S + ' ＝ ' + SP_H_S + ' 秒', v * SP_KM_M + ' ÷ ' + SP_H_S + ' ＝ ' + ans], { v });
+  },
+  mps_to_kmh(rng) {
+    const v = 5 * spR(rng, 1, 15);
+    const m = v * SP_H_S;
+    const ans = m / SP_KM_M;
+    return spQ('mps_to_kmh', spWho(ans) + 'が 秒速 ' + v + ' m で 進みます。時速 何 km？', 'km', ans, 'conv', v + ' × ' + SP_H_S + ' ÷ ' + SP_KM_M,
+      ['1 時間 ＝ ' + SP_H_S + ' 秒', v + ' × ' + SP_H_S + ' ＝ ' + m + ' m', m + ' m ＝ ' + ans + ' km'], { v });
+  },
+  t_kmh_min(rng) {
+    let v;
+    let d;
+    do {
+      v = spPick(rng, [3, 6, 12, 15, 30, 36, 45, 48, 60]);
+      d = spR(rng, 1, 12);
+    } while ((d * SP_H_MIN) % v !== 0 || (d * SP_H_MIN) / v < 10 || (d * SP_H_MIN) / v > 120);
+    const mpm = (v * SP_KM_M) / SP_H_MIN;
+    const ans = (d * SP_H_MIN) / v;
+    return spQ('t_kmh_min', '時速 ' + v + ' km で ' + d + ' km 進むと、何 分 かかる？', '分', ans, 't', d * SP_KM_M + ' ÷ ' + mpm,
+      [d + ' km ＝ ' + d * SP_KM_M + ' m', '時速 ' + v + ' km ＝ 分速 ' + mpm + ' m', d * SP_KM_M + ' ÷ ' + mpm + ' ＝ ' + ans], { v, d });
+  },
+  two_legs(rng) {
+    const v1 = spPick(rng, SP_WALK);
+    const v2 = spPick(rng, [90, 100, 120, 150]);
+    const t1 = spR(rng, 5, 15);
+    const t2 = spR(rng, 3, 10);
+    const ans = v1 * t1 + v2 * t2;
+    return spQ('two_legs', '分速 ' + v1 + ' m で ' + t1 + ' 分 歩いて、そのあと 分速 ' + v2 + ' m で ' + t2 + ' 分 走りました。全部で 何 m？', 'm', ans, 'd', v1 + ' × ' + t1 + ' ＋ ' + v2 + ' × ' + t2,
+      [v1 + ' × ' + t1 + ' ＝ ' + v1 * t1, v2 + ' × ' + t2 + ' ＝ ' + v2 * t2, v1 * t1 + ' ＋ ' + v2 * t2 + ' ＝ ' + ans], { v1, t1, v2, t2 });
+  },
+  d_dec_h(rng) {
+    const v = 2 * spR(rng, 10, 40); // 偶数
+    const tt = spPick(rng, [5, 15, 25]); // 時間の 10倍（0.5・1.5・2.5）
+    const ts = Math.floor(tt / 10) + '.' + (tt % 10);
+    const ans = (v * tt) / 10;
+    return spQ('d_dec_h', '車が 時速 ' + v + ' km で ' + ts + ' 時間 走りました。道のりは 何 km？', 'km', ans, 'd', v + ' × ' + ts,
+      (Math.floor(tt / 10) > 0
+        ? [v + ' × ' + Math.floor(tt / 10) + ' ＝ ' + v * Math.floor(tt / 10), '0.5 時間は 1 時間の 半分なので ' + v + ' ÷ 2 ＝ ' + v / 2, v * Math.floor(tt / 10) + ' ＋ ' + v / 2 + ' ＝ ' + ans]
+        : ['0.5 時間は 1 時間の 半分なので ' + v + ' ÷ 2 ＝ ' + ans]), { v, tt });
+  },
+};
+
+function spMakeQuestion(rng, type) {
+  if (!SP_GEN[type]) throw new Error('spMakeQuestion: 種類が不正 ' + type);
+  return SP_GEN[type](rng);
+}
+
+// 1回分: 初級は 初級だけ。中級は 初級1問 ＋ 中級4問、上級は 中級1問 ＋ 上級4問（できる問題を はじめに）
+function spMakeSet(rng, level, n) {
+  const size = n || SP_SESSION_SIZE;
+  const of = (lv) => SP_TYPES.filter((t) => t.level === lv).map((t) => t.id);
+  if (level === 5) return spRealSet(rng, size); // 身近な はやさ（4択）
+  if (level === 4) {
+    // なおし方 特訓: 直す問題だけを、やさしい順に（時間の部分だけ → km と m も）
+    const out = [];
+    const seen = new Set();
+    while (out.length < size) {
+      const qq = spMakeQuestion(rng, spPick(rng, SP_CONV_TYPES));
+      if (seen.has(qq.text)) continue;
+      seen.add(qq.text);
+      out.push(qq);
+    }
+    return out.sort((a, b) => SP_CONV_TYPES.indexOf(a.type) - SP_CONV_TYPES.indexOf(b.type));
+  }
+  const plan = level === 1 ? Array.from({ length: size }, () => of(1)) : [of(level - 1)].concat(Array.from({ length: size - 1 }, () => of(level)));
+  const out = [];
+  const seen = new Set();
+  for (const pool of plan) {
+    let qq;
+    let guard = 0;
+    do {
+      qq = spMakeQuestion(rng, spPick(rng, pool));
+      guard += 1;
+    } while (seen.has(qq.text) && guard < 200);
+    seen.add(qq.text);
+    out.push(qq);
+  }
+  return out;
+}
+
+// できることリスト用: 種類ごとの状態（done・near・todo）
+function spStatus(stats, type) {
+  const s = (stats || {})[type];
+  if (!s) return 'todo';
+  return s.ok >= SP_DONE_OK ? 'done' : 'near';
+}
+
+// ---------- 身近な はやさ（級 5。D-059）: 4択。options の先頭が正解（出すときに並べかえる） ----------
+// 物の はやさは 資料で確かめた値（src）。「およそ」の答えは、選択肢の差を 10倍ほど あける
+const SP_REAL = [
+  { id: 'S1', text: '東海道新かん線の 最高速度は、時速 285 □', options: ['km', 'm', 'cm', 'mm'], hint: '285 m だと、歩くより 少し速いくらい。',
+    explain: '新かん線は 時速 285 km。1時間で 285 km 進む はやさ。', src: '東海道新幹線の最高速度 285 km/h（報道・JR東海の発表）' },
+  { id: 'S2', text: 'のぞみは 東京から 新大阪までの 約 552 km を、いちばん速い列車で 2時間22分で 走ります。平均の 時速は およそ 何 km？', options: ['約 230 km', '約 23 km', '約 2300 km', '約 552 km'],
+    hint: '2時間22分は 2時間半より 少し短い。552 ÷ 2.5 くらいで 見当を つけよう。', explain: '552 km ÷ 2時間22分 で、時速 およそ 230 km（233 km くらい）。',
+    src: '東京→新大阪 最速 2時間22分（乗りかえ案内）、552.6 km（国土交通省の料金表のキロ数）' },
+  { id: 'S3', text: '東京から 新大阪まで 約 550 km。時速 220 km で 走ると、何時間 何分 かかる？', options: ['2時間30分', '25時間', '2時間20分', '3時間'],
+    hint: '550 ÷ 220 を 計算しよう。0.5 時間は 何分？', explain: '550 ÷ 220 ＝ 2.5 時間 ＝ 2時間30分。', src: '問題文で数を決めている' },
+  { id: 'S4', text: '国際宇宙ステーションは 秒速 約 7.7 km で 飛んでいます。時速だと およそ 何 km？', options: ['約 28000 km', '約 2800 km', '約 280000 km', '約 770 km'],
+    hint: '1時間は 3600 秒。7.7 × 3600 を 考えよう。', explain: '7.7 × 3600 ＝ 27720。時速 およそ 28000 km。新かん線の 100倍くらい！',
+    src: '秒速 約 7.7 km（解説記事。JAXA の資料では 約 90 分で 地球を 1周）' },
+  { id: 'S5', text: '国際宇宙ステーションは 約 90 分で 地球を 1周します。1日（24 時間）で 何周 する？', options: ['16周', '1周', '160周', '4周'],
+    hint: '24 時間は 何分？ それを 90 で わろう。', explain: '24 時間 ＝ 1440 分。1440 ÷ 90 ＝ 16周。',
+    src: 'JAXA の資料（約 90 分で 地球を 1周）' },
+  { id: 'S6', text: 'プロの 男子テニス選手の サーブは 時速 約 200 km。秒速だと およそ 何 m？', options: ['約 56 m', '約 5.6 m', '約 560 m', '約 200 m'],
+    hint: '200 km ＝ 200000 m。1時間は 3600 秒。', explain: '200000 ÷ 3600 で、秒速 およそ 56 m。1秒で 25 m プールの 2倍より 長く 進む！',
+    src: '男子の ファーストサーブの 平均は 時速 190〜200 km くらい（解説記事）' },
+  { id: 'S7', text: 'テニスで いちばん速い サーブの 記録は、時速 約 263 □', options: ['km', 'm', 'cm', 'mm'], hint: '時速 263 m だと、アリより おそいかも。',
+    explain: '2012年の 記録で 時速 約 263 km（263.4 km）。', src: 'Sam Groth の 263.4 km/h（2012年。解説記事）' },
+  { id: 'S8', text: '秒速 60 m（時速 216 km）の サーブが、テニスコートの 長さ 約 24 m を 進むのに かかる時間は？', options: ['0.4 秒', '4 秒', '0.04 秒', '40 秒'],
+    hint: '24 ÷ 60 を 考えよう。1秒より ずっと短い。', explain: '24 ÷ 60 ＝ 0.4 秒。まばたきくらいの 時間！', src: 'コートの長さ 23.77 m（ITF の寸法）。問題文で数を決めている' },
+  { id: 'S9', text: '世界一 速い アリ（さばくの シルバーアリ）は 秒速 約 85 cm。1分で 何 m 進む？', options: ['51 m', '5.1 m', '510 m', '85 m'],
+    hint: '1分は 60 秒。85 × 60 ＝ 何 cm？', explain: '85 × 60 ＝ 5100 cm ＝ 51 m。アリにしては とても速い！',
+    src: 'サハラシルバーアリ 秒速 85.5 cm（ウルム大学の研究の報道）' },
+  { id: 'S10', text: 'わたり鳥の オオソリハシシギは、アラスカから タスマニアまで 13560 km を 11日間 休まずに 飛びました。1日に およそ 何 km？', options: ['約 1200 km', '約 120 km', '約 12000 km', '約 12 km'],
+    hint: '13560 ÷ 11 で 見当を つけよう。', explain: '13560 ÷ 11 で、1日 およそ 1200 km（1233 km くらい）。東京から 鹿児島より 遠い きょり！',
+    src: '2022年の 13,560 km・11日間の ノンストップ飛行（報道）' },
+  { id: 'S11', text: 'オオソリハシシギは 13560 km を 約 265 時間（11日と 1時間）で 飛びました。時速は およそ 何 km？', options: ['約 50 km', '約 5 km', '約 500 km', '約 1200 km'],
+    hint: '13560 ÷ 265 で 見当を つけよう。', explain: '13560 ÷ 265 で、時速 およそ 50 km（51 km くらい）。車くらいの はやさで 休まず 飛んだ！',
+    src: '2022年の 13,560 km・11日と 1時間の ノンストップ飛行（報道）' },
+  { id: 'S12', text: '車が 時速 60 km で 走ると、1分で 何 km 進む？', options: ['1 km', '60 km', '6 km', '0.1 km'],
+    hint: '1時間は 60 分。60 km を 60 で わろう。', explain: '60 ÷ 60 ＝ 1 km。時速 60 km は 分速 1 km。', src: '問題文で数を決めている' },
+  { id: 'S13', text: '高速道路を 時速 100 km で 2時間30分 走ると、何 km？', options: ['250 km', '230 km', '25 km', '2500 km'],
+    hint: '2時間30分 ＝ 2.5 時間。', explain: '100 × 2.5 ＝ 250 km。', src: '問題文で数を決めている' },
+  { id: 'S14', text: '人が 歩く 速さを 分速 80 m とすると、新かん線（時速 285 km）は 人の およそ 何倍 速い？', options: ['約 60倍', '約 6倍', '約 600倍', '約 3.5倍'],
+    hint: '時速 285 km は 分速 何 m？ それを 80 で わろう。', explain: '285000 ÷ 60 ＝ 分速 4750 m。4750 ÷ 80 で、およそ 60倍。',
+    src: '歩く速さ 分速 80 m（問題文で決めている）、新幹線 285 km/h' },
+];
+const SP_REAL_SIZE = 5;
+
+// 身近な はやさの 1回分（重ならないように 5問。選択肢を並べかえる）
+function spRealSet(rng, n) {
+  const pool = SP_REAL.map((x) => x.id);
+  const out = [];
+  while (out.length < (n || SP_REAL_SIZE) && pool.length) {
+    const id = pool.splice(rng.int(pool.length), 1)[0];
+    const r0 = SP_REAL.find((x) => x.id === id);
+    const opts = r0.options.map((label, i) => ({ label, correct: i === 0 }));
+    for (let i = opts.length - 1; i > 0; i--) {
+      const j = rng.int(i + 1);
+      [opts[i], opts[j]] = [opts[j], opts[i]];
+    }
+    out.push({ type: 'real', level: 5, id, text: r0.text, options: opts, hint: r0.hint, explain: r0.explain, steps: [r0.explain], kind: 'real', unit: '', answer: r0.options[0] });
+  }
+  return out;
+}
 
 // ---- src/logic/memtest.js ----
 // memtest.js — きおくテスト（1日1回、できた から古い順に5問、ヒントなし）と、ログイン・週のスタンプ。設計 §13.21、D-017
@@ -4079,7 +4439,7 @@ function coWeekDone(p, today) {
 
 // ほかの練習（苦手復習・ドリル1・ドリル2・キロ・ミリ クイズ・文章題）は、それぞれ1日2回まで（D-037）。
 // 短い時間でできるので、ポイントの取りすぎを防ぐ。ドリルは 1 と 2 を別に数える。途中でやめた回は数えない（記録が残らないため）
-const CO_OTHER_MODES = ['review', 'drill', 'prefix', 'word', 'real', 'anzan', 'cmp']; // anzan は D-046（種類ごとに数える）、cmp は D-055
+const CO_OTHER_MODES = ['review', 'drill', 'prefix', 'word', 'real', 'anzan', 'cmp', 'speed']; // anzan は D-046（種類ごとに数える）、cmp は D-055、speed は D-059（級ごと）
 // D-045: ちょーじょ以外は3倍（6回）。ちょーじょは学年が上で解くのが速いので 2回のまま
 const CO_OTHER_DAILY_MAX = 6;
 const CO_OTHER_DAILY_MAX_BY = { p1: 2 };
@@ -4088,7 +4448,7 @@ function coOtherMax(pid) {
 }
 function coOtherLeft(sessions, today, mode, level, pid) {
   if (!CO_OTHER_MODES.includes(mode)) return Infinity;
-  const n = (sessions || []).filter((s) => s && s.date === today && s.mode === mode && ((mode !== 'drill' && mode !== 'anzan') || s.level === level)).length;
+  const n = (sessions || []).filter((s) => s && s.date === today && s.mode === mode && (!['drill', 'anzan', 'speed'].includes(mode) || s.level === level)).length;
   return Math.max(0, coOtherMax(pid) - n);
 }
 
@@ -4141,6 +4501,10 @@ function skList(p) {
       return { text: k.name + ' 10問を 全問正解', status: st3(!!best, tried), bestMs: best || null };
     }),
   });
+  // じーじょの とくべつ単元「はやさ」（D-059）: じーじょ のときだけ
+  if (SP_FOR.includes(p.id)) {
+    out.push({ id: 'speed', name: 'はやさ（とくべつ単元）', rows: SP_TYPES.map((t) => ({ text: t.name, status: spStatus(p.speed, t.id) })) });
+  }
   for (const s of out) s.done = s.rows.filter((r) => r.status === 'done').length;
   return out;
 }
@@ -4171,11 +4535,12 @@ function skQLabel(qk) {
     return r ? r.text : '身近なもの の問題';
   }
   if (s.startsWith('wd:')) return '文章題';
+  if (s.startsWith('sp:')) return s.split(':').slice(3).join(':') || 'はやさの問題';
   if (s.startsWith('cp:') || s.startsWith('dr:') || s.startsWith('tc:')) return s.slice(3);
   return s;
 }
 
-globalThis.KR = { decMake, decShift, decToString, decFromString, decParseInput, decEquals, decDigits, decFromFraction, decGcd, UNIT_LEVELS, UNIT_PAIRS, unitExp, unitItemsAll, unitItems, unitItemByKey, unitLadder, rngCrypto, qPick, qShuffle, qAllowedTypes, qMakeS, qOpLabel, qApplyOp, qOptions, qMakeQuestion, qMakeDrill, qCheck, qFlowStart, qFlowHint, qFlowChoose, qFlowInput, qFlowRecord, qFlowFirstRecord, qFlowRetried, PG_STREAK_TO_DOWN, PG_RECENT_MAX, PG_CHECK_INTERVAL_DAYS, PG_SESSION_SIZE, PG_MAX_CHECKS, PG_SLIP_DAYS, PG_PROBE_MAX, pgToday, pgDaysBetween, pgNewItem, pgMastered, pgRecord, pgRecordProbe, pgPlace, pgMarks, pgIsCheckDue, pgWeight, pgPickNormal, pgMarkProbes, pgLevelProgress, pgEvents, pgNextStep, pgMasteredKeys, pgPickL4, pgL4Ready, pgL4Need, pgWeakKeys, pgPickReview, pgJumpKeys, pgPickJump, pgRecordJump, SLOT_SYMBOLS, SLOT_REEL, SLOT_REEL_RIGHT, SLOT_REVIEW_MULT, slotReviewBonus, SLOT_JUMP_MULT, slotJumpBonus, SLOT_DRILL_GIVES_SLOT, slotCompute, slotFormula, slotSpin, SLOT_THEMES, slotThemesFor, RS_DEFAULT, rsHiddenBeforeDraw, rsPrizeTier, rsOmake, RS_SECRET, rsSecretAt, RS_ITEM_MAX, rsPrizeLabel, RS_MAX_TICKETS, rsValidate, rsExpected, rsSig, rsNewBox, rsBoxEmpty, rsCurrentBox, rsMonthCap, rsCanDraw, rsDraw, SLOT_AN_REEL, slotAnzanReel, slotSpinAnzan, STORE_SCHEMA, STORE_KEY, STORE_KEY_BROKEN, STORE_KEY_BEFORE_IMPORT, STORE_KEY_LOCK, STORE_LOCK_TTL_MS, STORE_SESSIONS_MAX, STORE_UNDO_HOURS, STORE_PREFIX_KEY_RE, STORE_LOG_MAX, STORE_LOG_KINDS, STORE_BEST_MAX, STORE_DEFAULT_NAMES, STORE_RS_COST_DEFAULT, storeUpgrade, storeClone, storeInitial, storeValidate, storeLoad, storeLockAcquire, storeLockRelease, storeSave, storeProfile, storeSetItem, storeSetPrefix, storeApplyTime, storeApplyMemtest, storeApplyBonus, storeAddLog, storeSetRank, storeSetUnlocked, storeSetClock, storeSetWord, storeSetMeaning, storeAddDrill, storeApplySession, storeClearPending, storeExchange, storeRsCost, storeSetRsCost, storeRewardSlot, storeSetRewardSlot, storeMonthYen, storeRsMaxYen, storeSpinReward, storeSetRewards, storeRename, storeSetTheme, storeResetProfile, storeResetAll, storeMarkExported, storeExportText, storeParseImport, storeImportSummary, storeBackupBeforeImport, storeReadBeforeImport, storeClearBeforeImport, storeAdoptImported, storeSetAnzanBest, storeSetStat, CHARA_LIST, CHARA_MOODS, CHARA_LINES, charaLine, charaForLevel, charaSvg, charaLiterSvg, AV_MOODS, AV_IDS, avatarSvg, avMoodFromResult, avMood, avIsFirst, PREFIXES, PREFIX_KINDS, PREFIX_BOX_MAX, prefixById, prefixKeys, prefixFactorLabel, prefixMakeQuestion, prefixRecord, prefixLearned, prefixPick, prefixTableHtml, MN_DONE_BOX, MEANING, mnById, mnForLevel, mnMakeQuestion, mnRecord, mnDone, mnNextFor, mnLevelDone, WD_DONE_BOX, WORD, wdById, wdMakeQuestion, wdRecord, wdDone, wdKeysFor, wdPick, REAL, realById, realPick, realMakeQuestion, whyChain, whyFactor, whyMoney, CP_MAX_K, cpPairs, cpCompare, cpNum, cpFmt, cpMakeQuestion, cpPick, AN_KINDS, AN_SESSION_SIZE, anMakeQuestion, anMakeSet, anCheck, AL_MAX_PER, AL_MS_MAX, alQKey, alAttempt, AL_EVENTS, alSession, alPruneCount, AL_CSV_COLS, alCsv, GR_Q_MAX, GR_D_MAX, GR_FIRST_DAYS, GR_RECENT_DAYS, GR_MIN_N, GR_ACC_UP, GR_TIME_DOWN, GR_GROUP_NAMES, grGroup, grRecord, grCompare, CK_FACTORS, CK_SESSION_SIZE, CK_MAX_CHECKS, CK_ITEMS, ckById, ckOpLabel, ckOptions, ckMakeQuestion, ckFlowStart, ckFlowHint, ckFlowChoose, ckFlowInput, ckFlowRecord, ckFirstRecord, ckPick, ckHasWork, ckPickLabel, MT_POINTS, MT_MIN_MASTERED, MT_LOGIN_BONUS, MT_WEEK_STAMPS, MT_WEEK_BONUS, mtPoints, mtCandidates, mtAvailable, mtDoneToday, mtPick, mtWeekStart, mtWeekStamps, mtDueBonuses, TC_SECONDS, TC_DAILY_MAX, TC_UNLOCK_MASTERED, TC_WRONG_SHOW_MS, tcMakeQuestion, tcPoints, tcScore, tcCountToday, tcPointsFromScore, tcPointsFor, tcReady, coClockCleared, coClockMastered, coWordLevels, coLevelCleared, CO_RECENT_DAYS, CO_ERR_MIN, coRecentErrors, coLevelHasWork, coL4Available, coTimeAvailable, coRecommend, coSessionEvents, CO_RANKS, coRankStats, coRankIndex, coCheckWaiting, coLevelStages, CO_WEEK_KINDS, coWeekDone, CO_OTHER_MODES, CO_OTHER_DAILY_MAX, CO_OTHER_DAILY_MAX_BY, coOtherMax, coOtherLeft, coRealLevels, skList, skQLabel };
+globalThis.KR = { decMake, decShift, decToString, decFromString, decParseInput, decEquals, decDigits, decFromFraction, decGcd, UNIT_LEVELS, UNIT_PAIRS, unitExp, unitItemsAll, unitItems, unitItemByKey, unitLadder, rngCrypto, qPick, qShuffle, qAllowedTypes, qMakeS, qOpLabel, qApplyOp, qOptions, qMakeQuestion, qMakeDrill, qCheck, qFlowStart, qFlowHint, qFlowChoose, qFlowInput, qFlowRecord, qFlowFirstRecord, qFlowRetried, PG_STREAK_TO_DOWN, PG_RECENT_MAX, PG_CHECK_INTERVAL_DAYS, PG_SESSION_SIZE, PG_MAX_CHECKS, PG_SLIP_DAYS, PG_PROBE_MAX, pgToday, pgDaysBetween, pgNewItem, pgMastered, pgRecord, pgRecordProbe, pgPlace, pgMarks, pgIsCheckDue, pgWeight, pgPickNormal, pgMarkProbes, pgLevelProgress, pgEvents, pgNextStep, pgMasteredKeys, pgPickL4, pgL4Ready, pgL4Need, pgWeakKeys, pgPickReview, pgJumpKeys, pgPickJump, pgRecordJump, SLOT_SYMBOLS, SLOT_REEL, SLOT_REEL_RIGHT, SLOT_REVIEW_MULT, slotReviewBonus, SLOT_JUMP_MULT, slotJumpBonus, SLOT_DRILL_GIVES_SLOT, slotCompute, slotFormula, slotSpin, SLOT_THEMES, slotThemesFor, RS_DEFAULT, rsHiddenBeforeDraw, rsPrizeTier, rsOmake, RS_SECRET, rsSecretAt, RS_ITEM_MAX, rsPrizeLabel, RS_MAX_TICKETS, rsValidate, rsExpected, rsSig, rsNewBox, rsBoxEmpty, rsCurrentBox, rsMonthCap, rsCanDraw, rsDraw, SLOT_AN_REEL, slotAnzanReel, slotSpinAnzan, SLOT_SPEED_MULT, slotSpeedBonus, STORE_SCHEMA, STORE_KEY, STORE_KEY_BROKEN, STORE_KEY_BEFORE_IMPORT, STORE_KEY_LOCK, STORE_LOCK_TTL_MS, STORE_SESSIONS_MAX, STORE_UNDO_HOURS, STORE_PREFIX_KEY_RE, STORE_LOG_MAX, STORE_LOG_KINDS, STORE_BEST_MAX, STORE_DEFAULT_NAMES, STORE_RS_COST_DEFAULT, storeUpgrade, storeClone, storeInitial, storeValidate, storeLoad, storeLockAcquire, storeLockRelease, storeSave, storeProfile, storeSetItem, storeSetPrefix, storeApplyTime, storeApplyMemtest, storeApplyBonus, storeAddLog, storeSetRank, storeSetUnlocked, storeSetClock, storeSetWord, storeSetMeaning, storeAddDrill, storeApplySession, storeClearPending, storeExchange, storeRsCost, storeSetRsCost, storeRewardSlot, storeSetRewardSlot, storeMonthYen, storeRsMaxYen, storeSpinReward, storeSetRewards, storeRename, storeSetTheme, storeResetProfile, storeResetAll, storeMarkExported, storeExportText, storeParseImport, storeImportSummary, storeBackupBeforeImport, storeReadBeforeImport, storeClearBeforeImport, storeAdoptImported, storeSetAnzanBest, storeSetStat, storeAddSpeed, CHARA_LIST, CHARA_MOODS, CHARA_LINES, charaLine, charaForLevel, charaSvg, charaLiterSvg, AV_MOODS, AV_IDS, avatarSvg, avMoodFromResult, avMood, avIsFirst, PREFIXES, PREFIX_KINDS, PREFIX_BOX_MAX, prefixById, prefixKeys, prefixFactorLabel, prefixMakeQuestion, prefixRecord, prefixLearned, prefixPick, prefixTableHtml, MN_DONE_BOX, MEANING, mnById, mnForLevel, mnMakeQuestion, mnRecord, mnDone, mnNextFor, mnLevelDone, WD_DONE_BOX, WORD, wdById, wdMakeQuestion, wdRecord, wdDone, wdKeysFor, wdPick, REAL, realById, realPick, realMakeQuestion, whyChain, whyFactor, whyMoney, CP_MAX_K, cpPairs, cpCompare, cpNum, cpFmt, cpMakeQuestion, cpPick, AN_KINDS, AN_SESSION_SIZE, anMakeQuestion, anMakeSet, anCheck, AL_MAX_PER, AL_MS_MAX, alQKey, alAttempt, AL_EVENTS, alSession, alPruneCount, AL_CSV_COLS, alCsv, GR_Q_MAX, GR_D_MAX, GR_FIRST_DAYS, GR_RECENT_DAYS, GR_MIN_N, GR_ACC_UP, GR_TIME_DOWN, GR_GROUP_NAMES, grGroup, grRecord, grCompare, CK_FACTORS, CK_SESSION_SIZE, CK_MAX_CHECKS, CK_ITEMS, ckById, ckOpLabel, ckOptions, ckMakeQuestion, ckFlowStart, ckFlowHint, ckFlowChoose, ckFlowInput, ckFlowRecord, ckFirstRecord, ckPick, ckHasWork, ckPickLabel, SP_FOR, SP_SESSION_SIZE, SP_DONE_OK, SP_FACTORS, SP_LEVELS, SP_CONV_TYPES, SP_TYPES, spMakeQuestion, spMakeSet, spStatus, SP_REAL, SP_REAL_SIZE, spRealSet, MT_POINTS, MT_MIN_MASTERED, MT_LOGIN_BONUS, MT_WEEK_STAMPS, MT_WEEK_BONUS, mtPoints, mtCandidates, mtAvailable, mtDoneToday, mtPick, mtWeekStart, mtWeekStamps, mtDueBonuses, TC_SECONDS, TC_DAILY_MAX, TC_UNLOCK_MASTERED, TC_WRONG_SHOW_MS, tcMakeQuestion, tcPoints, tcScore, tcCountToday, tcPointsFromScore, tcPointsFor, tcReady, coClockCleared, coClockMastered, coWordLevels, coLevelCleared, CO_RECENT_DAYS, CO_ERR_MIN, coRecentErrors, coLevelHasWork, coL4Available, coTimeAvailable, coRecommend, coSessionEvents, CO_RANKS, coRankStats, coRankIndex, coCheckWaiting, coLevelStages, CO_WEEK_KINDS, coWeekDone, CO_OTHER_MODES, CO_OTHER_DAILY_MAX, CO_OTHER_DAILY_MAX_BY, coOtherMax, coOtherLeft, coRealLevels, skList, skQLabel };
 if (typeof document !== 'undefined') {
 // ---- src/ui/app.js ----
 // ui/app.js — 画面の描画とイベント。logic の関数は同じスコープに連結されている（build.mjs）。設計 §9
@@ -4597,6 +4962,16 @@ function uiHome() {
     h += '<button data-act="start" data-mode="anzan" data-level="' + k.id + '"' + oDis('anzan', k.id) + '>' + uiEsc(k.name) + '<br><span class="muted">' + uiEsc(k.sub) + '</span><br><span class="muted">' + (best ? '自己ベスト ' + uiSec(best) : '自己ベスト まだ') + '</span>' + oNote('anzan', k.id) + '</button>';
   }
   h += '</div>';
+  // とくべつ単元「はやさ」（D-059）: じーじょ・おかんぴん・おとんぴん だけ
+  if (SP_FOR.includes(p.id)) {
+    h += '<h2>とくべつ単元 はやさ</h2><p class="muted">速さ・時間・道のり。解いた分だけ「できること」が ふえるよ。</p><div class="grid2">';
+    for (const l of SP_LEVELS) {
+      const types = l.conv ? SP_CONV_TYPES : SP_TYPES.filter((t) => t.level === l.id).map((t) => t.id);
+      const done = types.filter((t) => spStatus(p.speed, t) === 'done').length;
+      h += '<button data-act="start" data-mode="speed" data-level="' + l.id + '"' + oDis('speed', l.id) + '>' + uiEsc(l.name) + '<br><span class="muted">' + uiEsc(l.sub) + '</span><br><span class="muted">できる ' + done + ' / ' + types.length + '・ポイント ×' + SLOT_SPEED_MULT[l.id].label + '</span>' + oNote('speed', l.id) + '</button>';
+    }
+    h += '</div>';
+  }
   if (weakN === 0) h += '<p class="muted">苦手はありません。練習をしてみよう。</p>';
   if (themes.length > 1) {
     h += '<h3>スロットの色</h3><div class="row">';
@@ -4720,6 +5095,7 @@ function uiQInfo(pl) {
   if (pl.isMeaning) return { qk: alQKey('meaning', q.id), q: q.text };
   if (pl.mode === 'prefix') return { qk: alQKey('prefix', entry.key), q: q.text };
   if (pl.mode === 'anzan') return { qk: alQKey('anzan', pl.level + ':' + q.text), q: q.text };
+  if (pl.mode === 'speed') return { qk: alQKey('speed', pl.level + ':' + q.type + ':' + q.text), q: q.text };
   if (pl.mode === 'drill') {
     const t = decToString(q.value) + ' ' + qOpLabel(q.op);
     return { qk: alQKey('drill', t), q: t };
@@ -4776,6 +5152,10 @@ function uiStart(mode, level, fromRec) {
   else if (mode === 'clock') list = ckPick(uiRng, p.clock, today);
   else if (mode === 'memtest') list = mtDoneToday(p.sessions, today) ? [] : mtPick(uiRng, p.items, p.clock, today);
   else if (mode === 'anzan') list = Array.from({ length: AN_SESSION_SIZE }, () => ({ key: 'anzan', isCheck: false })); // D-046
+  else if (mode === 'speed') {
+    if (!SP_FOR.includes(p.id)) return; // とくべつ単元は 決まったメンバーだけ（D-059）
+    list = Array.from({ length: SP_SESSION_SIZE }, () => ({ key: 'speed', isCheck: false }));
+  }
   else list = Array.from({ length: PG_SESSION_SIZE }, () => ({ key: 'drill', isCheck: false }));
   if (!list.length) return;
   // 意味の問題（D-014）: 通常の回で、そのレベルに「わかった」でない問題があり今日まだ答えていなければ、確認でない最後の1問と入れ替える
@@ -4835,6 +5215,17 @@ function uiNextQ() {
     pl.flow = null;
     pl.drillHint = false;
     pl.pf = { disabled: [], wrongs: 0, done: false, lastWrong: null };
+    return;
+  }
+  if (pl.mode === 'speed') {
+    if (!pl.spQs) pl.spQs = spMakeSet(uiRng, pl.level, pl.list.length);
+    pl.q = pl.spQs[pl.idx];
+    pl.flow = null;
+    pl.spTries = 0;
+    pl.spShow = false;
+    pl.spFb = null;
+    pl.spDis = [];
+    pl.drillHint = false;
     return;
   }
   if (pl.mode === 'anzan') {
@@ -5043,6 +5434,7 @@ function uiPlayInner() {
   h += '<button class="small" data-act="quit">やめる</button></div>';
   if (pl.mode === 'drill') return uiWithChara(h + uiDrill(), uiCharaId(pl, q));
   if (pl.mode === 'anzan') return uiWithChara(h + uiAnzan(), 'shikaku');
+  if (pl.mode === 'speed') return uiWithChara(h + uiSpeed(), 'timmy');
   if (pl.mode === 'prefix') return uiWithChara(h + uiPrefix(), uiCharaId(pl, q));
   if (pl.isMeaning) return uiWithChara(h + uiMeaning(), charaForLevel(q.level).id);
   if (pl.isWord) return uiWithChara(h + uiWord(), charaForLevel(q.level).id);
@@ -5094,6 +5486,89 @@ function uiTenkey() {
 function uiSec(ms) {
   return (Math.floor(ms / 100) / 10).toFixed(1) + '秒'; // 表示だけ（記録はミリ秒の整数）
 }
+// ---------- とくべつ単元「はやさ」（D-059。設計 §13.55） ----------
+// 道のり ＝ 速さ × 時間 の図。もとめるところ（kind）に色をつける
+function uiSpTri(kind) {
+  const on = (k) => (k === kind ? ' class="on"' : '');
+  return '<div class="sp-tri"><div' + on('d') + '>道のり</div><div class="sp-bot"><span' + on('v') + '>速さ</span><b>×</b><span' + on('t') + '>時間</span></div></div>';
+}
+// 時速・分速・秒速 と km・m の はしご
+function uiSpLadder() {
+  const f = SP_FACTORS;
+  const step = (a, b) => '<i>÷' + a + ' →<br>← ×' + b + '</i>';
+  return '<div class="sp-ladder"><span>時速</span>' + step(f.hMin, f.hMin) + '<span>分速</span>' + step(f.minS, f.minS) + '<span>秒速</span></div>' +
+    '<div class="sp-ladder"><span>km</span><i>×' + f.kmM + ' →<br>← ÷' + f.kmM + '</i><span>m</span></div>';
+}
+function uiSpFig(q) {
+  return '<div class="sp-fig">' + (q.kind === 'conv' ? uiSpLadder() : uiSpTri(q.kind) + '<div class="sp-formula">' + uiEsc(q.formula) + '</div>') + '</div>';
+}
+function uiSpeed() {
+  const pl = uiS.play;
+  const q = pl.q;
+  const lv = SP_LEVELS.find((l) => l.id === pl.level);
+  const steps = (list) => '<ol class="steps">' + list.map((x) => '<li>' + uiEsc(x) + '</li>').join('') + '</ol>';
+  let h = '<p class="sp-head">はやさ: ' + uiEsc(lv.name) + '</p><div class="qtext word">' + uiEsc(q.text) + '</div>';
+  // 身近な はやさ（4択。D-059）
+  if (q.options) {
+    h += '<div class="options">' + q.options.map((o, i) => '<button data-act="choose" data-i="' + i + '"' + (pl.spDis.includes(i) || (pl.spShow && !o.correct) ? ' disabled' : '') + (pl.spShow && o.correct ? ' class="primary"' : '') + '><span class="key">' + (i + 1) + '</span>' + uiEsc(o.label) + '</button>').join('') + '</div>';
+    if (pl.spShow) {
+      h += '<div class="fb ' + (pl.spFb === 'ok' ? 'ok">' + (pl.spTries === 0 ? '正解！ ' : 'できたね！ ') : 'hint">答えは「' + uiEsc(q.answer) + '」だよ。') + uiEsc(q.explain) + '</div>';
+      h += '<p><button class="primary big" data-act="next">次へ（Enter）</button></p>';
+    } else if (pl.spFb === 'ng') h += '<div class="sp-tip ng">おしい！ ' + uiEsc(q.hint) + '</div>';
+    else if (pl.drillHint) h += '<div class="sp-tip">ヒント: ' + uiEsc(q.hint) + '</div>';
+    return h;
+  }
+  // 初級と なおし方 特訓は 図を出す。手がかりを出している間は、手がかりに式や手順が出るので 図は出さない（スマホで問題文が隠れないように）
+  const tipShown = !pl.spShow && (pl.spFb === 'ng' || pl.spFb === 'invalid' || pl.drillHint);
+  if ((pl.level === 1 || lv.conv) && !tipShown) h += uiSpFig(q);
+  if (pl.spShow) {
+    h += '<div class="answer-row">答え <b>' + q.answer + ' ' + uiEsc(q.unit) + '</b></div>';
+    if (pl.spFb === 'ok') h += '<div class="fb ok">' + (pl.spTries === 0 ? '正解！' : 'できたね！') + steps(q.steps) + '</div>';
+    else h += '<div class="fb hint">答えは <b>' + q.answer + ' ' + uiEsc(q.unit) + '</b> だよ。解き方を見てみよう。' + steps(q.steps) + '</div>';
+    h += '<p><button class="primary big" data-act="next">次へ（Enter）</button></p>';
+    return h;
+  }
+  // ヒントと まちがえたときの手がかりは、答えの欄より上に出す（スマホでは 答えの欄とテンキーが下に固定されるため。D-030）
+  // 手がかりは 1つの箱（.dock-top）にまとめて、答えの欄のすぐ上に出す
+  let tip = '';
+  if (pl.spFb === 'invalid') tip = '数字で入れてね。';
+  else if (pl.spFb === 'ng') {
+    // まちがえたときの手がかり（級で ちがう）
+    if (pl.level === 1) tip = 'おしい！ 式は <b>' + uiEsc(q.filled) + '</b>。計算してみよう。';
+    else if (pl.level === 2) tip = 'おしい！ 図を見て、式を考えよう。' + uiSpFig(q);
+    else tip = 'おしい！ 順番に 考えよう。' + steps(q.steps.slice(0, -1));
+  } else if (pl.drillHint) {
+    // ヒントのボタン: 初級は 数を入れた式、中級は 図と式の形、上級と 特訓は 1つめの手順
+    if (pl.level === 1) tip = 'ヒント: 式は <b>' + uiEsc(q.filled) + '</b>';
+    else if (pl.level === 2) tip = 'ヒント' + uiSpFig(q);
+    else tip = 'ヒント: ' + uiEsc(q.steps[0]);
+  }
+  if (tip) h += '<div class="sp-tip dock-top' + (pl.spFb === 'ng' ? ' ng' : '') + '">' + tip + '</div>';
+  h += '<div class="answer-row"><input id="ans" type="text" inputmode="numeric" autocomplete="off" aria-label="答え"> ' + uiEsc(q.unit) + ' <button class="primary" data-act="submit">決定</button></div>' + uiTenkey();
+  return h;
+}
+
+// 身近な はやさ: 選んだとき（D-059）
+function uiSpeedChoose(i) {
+  const pl = uiS.play;
+  const o = pl.q.options[i];
+  if (!o || pl.spShow || pl.spDis.includes(i)) return;
+  uiLogAttempt({ st: 'choose', ok: !!o.correct, ans: o.label, ex: pl.q.answer }); // D-056
+  if (pl.spTries === 0) {
+    uiSave(storeAddSpeed(uiS.data, uiS.pid, 'real', !!o.correct && !pl.drillHint));
+    if (o.correct) pl.correct += 1;
+  } else if (o.correct) pl.retried += 1;
+  if (o.correct) {
+    pl.spFb = 'ok';
+    pl.spShow = true;
+  } else {
+    pl.spDis.push(i);
+    pl.spTries += 1;
+    pl.spFb = 'ng';
+    if (pl.spTries >= 2) pl.spShow = true;
+  }
+}
+
 function uiAnzan() {
   const pl = uiS.play;
   const q = pl.q;
@@ -5406,6 +5881,31 @@ function uiSubmit() {
     uiRender();
     return;
   }
+  if (pl.mode === 'speed') {
+    const r = anCheck(val, pl.q.answer);
+    if (r === 'invalid') {
+      pl.spFb = 'invalid';
+      uiRender();
+      return;
+    }
+    const ok = r === 'ok';
+    uiLogAttempt({ st: 'input', ok, ans: val, ex: String(pl.q.answer) }); // D-056
+    if (pl.spTries === 0) {
+      // 1回目の答え: できる の数は ヒントなしの正解だけ（ポイントは ヒントを使っても へらさない）
+      uiSave(storeAddSpeed(uiS.data, uiS.pid, pl.q.type, ok && !pl.drillHint));
+      if (ok) pl.correct += 1;
+    } else if (ok) pl.retried += 1;
+    if (ok) {
+      pl.spFb = 'ok';
+      pl.spShow = true;
+    } else {
+      pl.spTries += 1;
+      pl.spFb = 'ng';
+      if (pl.spTries >= 2) pl.spShow = true;
+    }
+    uiRender();
+    return;
+  }
   if (pl.mode === 'anzan') {
     const r = anCheck(val, pl.q.answer);
     if (r !== 'invalid') uiLogAttempt({ st: 'input', ok: r === 'ok', ans: val, ex: String(pl.q.answer) }); // D-056
@@ -5482,7 +5982,7 @@ function uiFinishSession() {
   }
   const spin0 = pl.mode === 'anzan' ? slotSpinAnzan(uiRng, pl.correct, uiS.pid) : slotSpin(uiRng, pl.correct); // 暗算はメンバーで倍率が違う（D-046）
   // 苦手ふくしゅうは2倍（D-025）。補助なしは1.5倍、ただしヒントを使った回は ふつう（D-034）
-  const spin = pl.mode === 'review' ? slotReviewBonus(spin0) : pl.mode === 'jump' && !pl.hintUsed ? slotJumpBonus(spin0) : spin0;
+  const spin = pl.mode === 'review' ? slotReviewBonus(spin0) : pl.mode === 'jump' && !pl.hintUsed ? slotJumpBonus(spin0) : pl.mode === 'speed' ? slotSpeedBonus(spin0, pl.level) : spin0; // はやさ（D-059）
   const session = {
     id: pl.id, date: pgToday(), mode: pl.mode, level: pl.level || null, n: pl.list.length, correct: pl.correct,
     retried: pl.retried, clean: pl.clean || 0, rec: !!pl.rec, mid: spin.mi, right: spin.ri, points: spin.points, formula: spin.formula, totalBefore: before,
@@ -6186,7 +6686,10 @@ function uiRender() {
     if (row && row.classList.contains('answer-row')) {
       const dock = document.createElement('div');
       dock.className = 'dock';
+      // 答えの欄のすぐ上の手がかり（.dock-top）も 一緒に下に固定して、いつも見えるようにする（D-059）
+      const top = row.previousElementSibling;
       row.before(dock);
+      if (top && top.classList.contains('dock-top')) dock.append(top);
       dock.append(row, tk);
     }
   }
@@ -6283,6 +6786,7 @@ function uiOnClick(e) {
     case 'choose': {
       const pl = uiS.play;
       const ci = Number(b.dataset.i);
+      if (pl.mode === 'speed') { uiSpeedChoose(ci); break; } // 身近な はやさ（D-059）
       if (pl.isClock) {
         pl.ck = ckFlowChoose(pl.ck, pl.q, ci);
         const fk = pl.ck.feedback && pl.ck.feedback.kind;
@@ -6491,7 +6995,7 @@ function uiOnKey(e) {
       if (!e.repeat) uiSubmit();
       return;
     }
-    const done = pl.isClock ? pl.ck.stage === 'done' : pl.isWord ? pl.wd.show : pl.mode === 'anzan' ? pl.anShow : pl.mode === 'drill' ? pl.drillShow : pl.mode === 'prefix' || pl.isMeaning ? pl.pf.done : pl.flow.stage === 'done';
+    const done = pl.isClock ? pl.ck.stage === 'done' : pl.isWord ? pl.wd.show : pl.mode === 'anzan' ? pl.anShow : pl.mode === 'speed' ? pl.spShow : pl.mode === 'drill' ? pl.drillShow : pl.mode === 'prefix' || pl.isMeaning ? pl.pf.done : pl.flow.stage === 'done';
     if (done && e.key === 'Enter') {
       if (e.repeat) return; // 押しっぱなしで答えを見ずに進まないようにする
       e.preventDefault();
