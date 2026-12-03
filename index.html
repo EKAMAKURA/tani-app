@@ -182,6 +182,7 @@ table.place td.lab { border: none; font-size: 18px; text-align: right; width: au
 .sp-formula { margin-top: 4px; font-weight: bold; }
 .sp-ladder { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 6px 0; flex-wrap: wrap; }
 .sp-ladder span { padding: 4px 10px; border: 2px solid var(--accent); border-radius: 10px; font-weight: bold; background: var(--bg); }
+.sp-ladder span small { display: block; font-size: .75em; font-weight: normal; text-align: center; }
 .sp-ladder i { font-style: normal; font-size: .85em; line-height: 1.3; color: #555; }
 .chara-row { display: flex; justify-content: center; gap: 18px; margin: 4px 0 8px; }
 .chara-cheer { animation: chara-hop .6s ease-in-out infinite alternate; }
@@ -3786,10 +3787,11 @@ function ckPickLabel(id) {
 
 
 // ---- src/logic/speed.js ----
-// speed.js — じーじょの とくべつ単元「はやさ」（速さ・時間・道のり。D-059）。設計 §13.55
+// speed.js — じーじょの とくべつ単元「はやさ」（速さ・時間・きょり。D-059）。設計 §13.55
 // 係数は units.js（km と m）と clock.js（時間・分・秒）から作る（ここに 1000・60 を書かない）。答えは正の整数。
+// D-061: 「道のり」は ひらがなの「きょり」に（漢字は 教育漢字に ない）、速さは「60 m/分」の形も 見せる。
 // D-060: 計算は ぜんぶ 暗算で できる数（九九 と 0 の つけはずし）。初級〜上級は 問題の中で 単位を 直さず、
-// はやさ・時間・道のりの 関係に 集中する。単位を 直す問題は「なおし方 特訓」に まとめる。
+// はやさ・時間・きょりの 関係に 集中する。単位を 直す問題は「なおし方 特訓」に まとめる。
 
 const SP_FOR = ['p2', 'p4', 'p5']; // この単元を出すメンバー（じーじょ。D-059 で おかんぴん・おとんぴん も）
 const SP_SESSION_SIZE = 5;
@@ -3813,20 +3815,20 @@ const SP_CONV_TYPES = ['conv_t', 'm_km', 'mpm_to_mph', 'mps_to_mpm', 'mpm_to_mps
 
 // 種類（できることリストの言葉にも使う）
 const SP_TYPES = [
-  { id: 'd_kmh', level: 1, name: '道のりを もとめられる（時速と 時間）' },
+  { id: 'd_kmh', level: 1, name: 'きょりを もとめられる（時速と 時間）' },
   { id: 'v_kmh', level: 1, name: '速さを もとめられる（時速）' },
   { id: 't_kmh', level: 1, name: 'かかる時間を もとめられる（時速）' },
-  { id: 'd_mpm', level: 1, name: '道のりを もとめられる（分速と 分）' },
+  { id: 'd_mpm', level: 1, name: 'きょりを もとめられる（分速と 分）' },
   { id: 'v_mpm', level: 1, name: '速さを もとめられる（分速）' },
   { id: 't_mpm', level: 1, name: 'かかる時間を もとめられる（分速）' },
-  { id: 'd_mps', level: 2, name: '道のりを もとめられる（秒速と 秒）' },
+  { id: 'd_mps', level: 2, name: 'きょりを もとめられる（秒速と 秒）' },
   { id: 'v_mps', level: 2, name: '速さを もとめられる（秒速）' },
   { id: 't_mps', level: 2, name: 'かかる時間を もとめられる（秒速）' },
-  { id: 'd_fast', level: 2, name: '新かん線・飛行機の 道のりを もとめられる' },
+  { id: 'd_fast', level: 2, name: '新かん線・飛行機の きょりを もとめられる' },
   { id: 't_fast', level: 2, name: '新かん線・飛行機の かかる時間を もとめられる' },
-  { id: 'd_kmh_min', level: 3, name: '時速と ○分で 道のりを もとめられる' },
-  { id: 'd_half', level: 3, name: '「○時間30分」の 道のりを もとめられる' },
-  { id: 'two_legs', level: 3, name: '2つの区間の 道のりを たせる' },
+  { id: 'd_kmh_min', level: 3, name: '時速と ○分で きょりを もとめられる' },
+  { id: 'd_half', level: 3, name: '「○時間30分」の きょりを もとめられる' },
+  { id: 'two_legs', level: 3, name: '2つの区間の きょりを たせる' },
   { id: 'compare', level: 3, name: 'どちらが 速いか くらべられる' },
   { id: 'conv_t', level: 4, name: '時間と 分を 直せる' },
   { id: 'm_km', level: 4, name: 'km と m を 直せる' },
@@ -3842,7 +3844,12 @@ const SP_TYPES = [
 
 const spR = (rng, lo, hi) => lo + rng.int(hi - lo + 1);
 const spPick = (rng, list) => list[rng.int(list.length)];
-const SP_F = { d: '道のり ＝ 速さ × 時間', v: '速さ ＝ 道のり ÷ 時間', t: '時間 ＝ 道のり ÷ 速さ' };
+const SP_F = { d: 'きょり ＝ 速さ × 時間', v: '速さ ＝ きょり ÷ 時間', t: '時間 ＝ きょり ÷ 速さ' };
+// 速さの単位（D-061）: 「50 km/時間」は 1時間で 50 km 進む 速さ
+const SP_SU = { kmh: 'km/時間', mpm: 'm/分', mps: 'm/秒' };
+const SU_H = SP_SU.kmh;
+const SU_M = SP_SU.mpm;
+const SU_S = SP_SU.mps;
 // 暗算で できる数だけを 使う（D-060）
 const SP_T_SMALL = [2, 3, 4, 5, 6, 7, 8, 9]; // 時間（1けた）
 const SP_T_MID = [2, 3, 4, 5, 6, 7, 8, 9, 10, 20, 30]; // 分・秒（1けた か 10・20・30）
@@ -3853,36 +3860,46 @@ const SP_MPS = [2, 3, 4, 5, 6, 7, 8, 9, 10, 20, 30]; // 秒速
 const spWhoKmh = (v) => (v <= 20 ? '自転車' : v <= 100 ? '車' : '電車');
 const spWhoMpm = (v) => (v <= 80 ? '歩く人' : v <= 100 ? '走る人' : '自転車');
 const spWhoMps = (v) => (v <= 3 ? '走る人' : v <= 9 ? '自転車' : '車');
+// 「時速 50 km（50 km/時間）」
+const spVs = (vs, v, du, su) => vs + ' ' + v + ' ' + du + '（' + v + ' ' + su + '）';
 
 // 1問: { type, level, text, unit, answer, kind（d・v・t・conv）, formula, filled, steps, params }
 function spQ(type, text, unit, answer, kind, filled, steps, params) {
   const t = SP_TYPES.find((x) => x.id === type);
   return { type, level: t.level, text, unit, answer, kind, formula: SP_F[kind] || '', filled, steps, params };
 }
-// 道のり・速さ・時間の 3つ（同じ単位の中で）。w: だれ、vs: 速さの言葉（時速 など）、du: 道のりの単位、tu: 時間の単位
-function spDvt(type, kind, w, vs, v, t, du, tu) {
+// きょり・速さ・時間の 3つ（同じ単位の中で）。w: だれ、vs: 速さの言葉（時速 など）、du: きょりの単位、tu: 時間の単位、su: 速さの単位
+function spDvt(type, kind, w, vs, v, t, du, tu, su) {
   const d = v * t;
-  if (kind === 'd') return spQ(type, w + 'が ' + vs + ' ' + v + ' ' + du + ' で ' + t + ' ' + tu + ' 進みました。道のりは 何 ' + du + '？', du, d, 'd', v + ' × ' + t, [v + ' × ' + t + ' ＝ ' + d], { v, t });
-  if (kind === 'v') return spQ(type, w + 'が ' + d + ' ' + du + ' を ' + t + ' ' + tu + 'で 進みました。' + vs + ' 何 ' + du + '？', du, v, 'v', d + ' ÷ ' + t, [d + ' ÷ ' + t + ' ＝ ' + v], { d, t });
-  return spQ(type, w + 'が ' + vs + ' ' + v + ' ' + du + ' で ' + d + ' ' + du + ' 進むと、何 ' + tu + ' かかる？', tu, t, 't', d + ' ÷ ' + v, [d + ' ÷ ' + v + ' ＝ ' + t], { d, v });
+  const mean = v + ' ' + su + ' は、1 ' + tu + 'で ' + v + ' ' + du + ' 進む 速さ';
+  if (kind === 'd') {
+    return spQ(type, w + 'が ' + spVs(vs, v, du, su) + 'で ' + t + ' ' + tu + ' 進みました。きょりは 何 ' + du + '？', du, d, 'd', v + ' ' + su + ' × ' + t + ' ' + tu,
+      [mean, v + ' ' + su + ' × ' + t + ' ' + tu + ' ＝ ' + d + ' ' + du], { v, t });
+  }
+  if (kind === 'v') {
+    return spQ(type, w + 'が ' + d + ' ' + du + ' を ' + t + ' ' + tu + 'で 進みました。速さは ' + vs + ' 何 ' + du + '（何 ' + su + '）？', su, v, 'v', d + ' ' + du + ' ÷ ' + t + ' ' + tu,
+      [d + ' ' + du + ' ÷ ' + t + ' ' + tu + ' ＝ ' + v + ' ' + su, '1 ' + tu + 'で ' + v + ' ' + du + ' 進む 速さ。' + vs + ' ' + v + ' ' + du], { d, t });
+  }
+  return spQ(type, w + 'が ' + spVs(vs, v, du, su) + 'で ' + d + ' ' + du + ' 進むと、何 ' + tu + ' かかる？', tu, t, 't', d + ' ' + du + ' ÷ ' + v + ' ' + su,
+    [mean, d + ' ' + du + ' ÷ ' + v + ' ' + su + ' ＝ ' + t + ' ' + tu], { d, v });
 }
 const spKmh = (type, kind) => (rng) => {
   const v = spPick(rng, SP_KMH);
-  return spDvt(type, kind, spWhoKmh(v), '時速', v, spPick(rng, SP_T_SMALL), 'km', '時間');
+  return spDvt(type, kind, spWhoKmh(v), '時速', v, spPick(rng, SP_T_SMALL), 'km', '時間', SU_H);
 };
 const spMpm = (type, kind) => (rng) => {
   const v = spPick(rng, SP_MPM);
-  return spDvt(type, kind, spWhoMpm(v), '分速', v, spPick(rng, SP_T_MID), 'm', '分');
+  return spDvt(type, kind, spWhoMpm(v), '分速', v, spPick(rng, SP_T_MID), 'm', '分', SU_M);
 };
 const spMps = (type, kind) => (rng) => {
   const v = spPick(rng, SP_MPS);
-  return spDvt(type, kind, spWhoMps(v), '秒速', v, spPick(rng, SP_T_MID), 'm', '秒');
+  return spDvt(type, kind, spWhoMps(v), '秒速', v, spPick(rng, SP_T_MID), 'm', '秒', SU_S);
 };
 const spFast = (type, kind) => (rng) => {
   const plane = rng.int(2) === 1;
   const v = plane ? spPick(rng, [800, 900]) : spPick(rng, [200, 300]);
   const t = plane ? spPick(rng, SP_T_SMALL) : spPick(rng, [2, 3, 4, 5]);
-  return spDvt(type, kind, plane ? '飛行機' : '新かん線', '時速', v, t, 'km', '時間');
+  return spDvt(type, kind, plane ? '飛行機' : '新かん線', '時速', v, t, 'km', '時間', SU_H);
 };
 
 const SP_GEN = {
@@ -3903,8 +3920,8 @@ const SP_GEN = {
     const k = SP_H_MIN / t;
     const a = spPick(rng, { 6: [5, 10, 20], 4: [5, 6, 7, 8, 9, 10, 20, 30], 3: [7, 8, 9, 10, 20, 30, 40], 2: [10, 20, 30, 40, 50, 60] }[k]);
     const v = a * k;
-    return spQ('d_kmh_min', spWhoKmh(v) + 'が 時速 ' + v + ' km で ' + t + ' 分 進みました。道のりは 何 km？', 'km', a, 'd', v + ' ÷ ' + k,
-      ['時速 ' + v + ' km は、' + SP_H_MIN + ' 分で ' + v + ' km', SP_H_MIN + ' ÷ ' + t + ' ＝ ' + k + '（' + t + ' 分は ' + SP_H_MIN + ' 分を ' + k + 'つに 分けた 1つ分）', v + ' ÷ ' + k + ' ＝ ' + a], { v, t });
+    return spQ('d_kmh_min', spWhoKmh(v) + 'が ' + spVs('時速', v, 'km', SU_H) + 'で ' + t + ' 分 進みました。きょりは 何 km？', 'km', a, 'd', v + ' km ÷ ' + k,
+      [v + ' ' + SU_H + ' は、1 時間（' + SP_H_MIN + ' 分）で ' + v + ' km 進む 速さ', SP_H_MIN + ' ÷ ' + t + ' ＝ ' + k + '（' + t + ' 分は ' + SP_H_MIN + ' 分を ' + k + 'つに 分けた 1つ分）', v + ' km ÷ ' + k + ' ＝ ' + a + ' km'], { v, t });
   },
   // 上級: ○時間30分（30 分は 1時間の 半分）
   d_half(rng) {
@@ -3913,10 +3930,11 @@ const SP_GEN = {
     const half = v / 2;
     const ans = v * w + half;
     const ts = (w > 0 ? w + ' 時間 ' : '') + '30 分';
-    const steps = ['30 分は 1 時間の 半分。半分の 時間なら 道のりも 半分'].concat(w > 0
-      ? [v + ' × ' + w + ' ＝ ' + v * w + ' km（' + w + ' 時間ぶん）', v + ' ÷ 2 ＝ ' + half + ' km（30 分ぶん）', v * w + ' ＋ ' + half + ' ＝ ' + ans]
-      : [v + ' ÷ 2 ＝ ' + ans]);
-    return spQ('d_half', spWhoKmh(v) + 'が 時速 ' + v + ' km で ' + ts + ' 進みました。道のりは 何 km？', 'km', ans, 'd', w > 0 ? v + ' × ' + w + ' ＋ ' + v + ' ÷ 2' : v + ' ÷ 2', steps, { v, w });
+    const steps = [v + ' ' + SU_H + ' は、1 時間で ' + v + ' km。30 分は 1 時間の 半分なので、進むのも 半分'].concat(w > 0
+      ? [v + ' ' + SU_H + ' × ' + w + ' 時間 ＝ ' + v * w + ' km', v + ' km ÷ 2 ＝ ' + half + ' km（30 分ぶん）', v * w + ' km ＋ ' + half + ' km ＝ ' + ans + ' km']
+      : [v + ' km ÷ 2 ＝ ' + ans + ' km']);
+    return spQ('d_half', spWhoKmh(v) + 'が ' + spVs('時速', v, 'km', SU_H) + 'で ' + ts + ' 進みました。きょりは 何 km？', 'km', ans, 'd',
+      w > 0 ? v + ' ' + SU_H + ' × ' + w + ' 時間 ＋ ' + v + ' km ÷ 2' : v + ' km ÷ 2', steps, { v, w });
   },
   // 上級: 歩いて、そのあと 走る（自転車）
   two_legs(rng) {
@@ -3925,10 +3943,11 @@ const SP_GEN = {
     const v2 = spPick(rng, [100, 200]);
     const t2 = spPick(rng, [2, 3, 4, 5]);
     const ans = v1 * t1 + v2 * t2;
-    return spQ('two_legs', '分速 ' + v1 + ' m で ' + t1 + ' 分 歩いて、そのあと ' + (v2 === 100 ? '走って' : '自転車で') + ' 分速 ' + v2 + ' m で ' + t2 + ' 分 進みました。全部で 何 m？', 'm', ans, 'd',
-      v1 + ' × ' + t1 + ' ＋ ' + v2 + ' × ' + t2, [v1 + ' × ' + t1 + ' ＝ ' + v1 * t1 + ' m（歩いた）', v2 + ' × ' + t2 + ' ＝ ' + v2 * t2 + ' m', v1 * t1 + ' ＋ ' + v2 * t2 + ' ＝ ' + ans], { v1, t1, v2, t2 });
+    return spQ('two_legs', spVs('分速', v1, 'm', SU_M) + 'で ' + t1 + ' 分 歩いて、そのあと ' + (v2 === 100 ? '走って' : '自転車で') + ' ' + spVs('分速', v2, 'm', SU_M) + 'で ' + t2 + ' 分 進みました。全部で 何 m？', 'm', ans, 'd',
+      v1 + ' ' + SU_M + ' × ' + t1 + ' 分 ＋ ' + v2 + ' ' + SU_M + ' × ' + t2 + ' 分',
+      [v1 + ' ' + SU_M + ' × ' + t1 + ' 分 ＝ ' + v1 * t1 + ' m（歩いた）', v2 + ' ' + SU_M + ' × ' + t2 + ' 分 ＝ ' + v2 * t2 + ' m', v1 * t1 + ' m ＋ ' + v2 * t2 + ' m ＝ ' + ans + ' m'], { v1, t1, v2, t2 });
   },
-  // 上級: 道のりと 時間が ちがう 2台を くらべる（道のりが 長いほうが 速いとは かぎらない）
+  // 上級: きょりと 時間が ちがう 2台を くらべる（きょりが 長いほうが 速いとは かぎらない）
   compare(rng) {
     let va;
     let vb;
@@ -3943,8 +3962,9 @@ const SP_GEN = {
     const da = va * ta;
     const db = vb * tb;
     const ans = Math.max(va, vb);
-    return spQ('compare', '赤い車は ' + da + ' km を ' + ta + ' 時間、青い車は ' + db + ' km を ' + tb + ' 時間で 走りました。速いほうの 時速は 何 km？', 'km', ans, 'v',
-      da + ' ÷ ' + ta + ' と ' + db + ' ÷ ' + tb, ['赤い車: ' + da + ' ÷ ' + ta + ' ＝ ' + va + '（時速 ' + va + ' km）', '青い車: ' + db + ' ÷ ' + tb + ' ＝ ' + vb + '（時速 ' + vb + ' km）', '速いのは ' + (va > vb ? '赤い車' : '青い車') + '。時速 ' + ans + ' km'], { da, ta, db, tb });
+    return spQ('compare', '赤い車は ' + da + ' km を ' + ta + ' 時間、青い車は ' + db + ' km を ' + tb + ' 時間で 走りました。速いほうの 速さは 時速 何 km（何 ' + SU_H + '）？', SU_H, ans, 'v',
+      da + ' km ÷ ' + ta + ' 時間 と ' + db + ' km ÷ ' + tb + ' 時間',
+      ['赤い車: ' + da + ' km ÷ ' + ta + ' 時間 ＝ ' + va + ' ' + SU_H, '青い車: ' + db + ' km ÷ ' + tb + ' 時間 ＝ ' + vb + ' ' + SU_H, '速いのは ' + (va > vb ? '赤い車' : '青い車') + '。' + ans + ' ' + SU_H + '（時速 ' + ans + ' km）'], { da, ta, db, tb });
   },
   // ---------- なおし方 特訓（級 4） ----------
   conv_t(rng) {
@@ -3953,52 +3973,53 @@ const SP_GEN = {
       const hh = spR(rng, 1, 4);
       const mm = spPick(rng, [10, 20, 30, 40, 50]);
       const ans = hh * SP_H_MIN + mm;
-      return spQ('conv_t', hh + ' 時間 ' + mm + ' 分は 何 分？', '分', ans, 'conv', hh + ' × ' + SP_H_MIN + ' ＋ ' + mm, [hh + ' × ' + SP_H_MIN + ' ＝ ' + hh * SP_H_MIN + '（' + hh + ' 時間）', hh * SP_H_MIN + ' ＋ ' + mm + ' ＝ ' + ans], { h: hh, mm, dir: 'hm2m' });
+      return spQ('conv_t', hh + ' 時間 ' + mm + ' 分は 何 分？', '分', ans, 'conv', hh + ' × ' + SP_H_MIN + ' ＋ ' + mm, [hh + ' × ' + SP_H_MIN + ' ＝ ' + hh * SP_H_MIN + '（' + hh + ' 時間）', hh * SP_H_MIN + ' 分 ＋ ' + mm + ' 分 ＝ ' + ans + ' 分'], { h: hh, mm, dir: 'hm2m' });
     }
     const h = spPick(rng, SP_T_SMALL);
-    if (w === 0) return spQ('conv_t', h + ' 時間は 何 分？', '分', h * SP_H_MIN, 'conv', h + ' × ' + SP_H_MIN, ['1 時間 ＝ ' + SP_H_MIN + ' 分', h + ' × ' + SP_H_MIN + ' ＝ ' + h * SP_H_MIN], { h, dir: 'h2m' });
+    if (w === 0) return spQ('conv_t', h + ' 時間は 何 分？', '分', h * SP_H_MIN, 'conv', h + ' × ' + SP_H_MIN, ['1 時間 ＝ ' + SP_H_MIN + ' 分', h + ' × ' + SP_H_MIN + ' ＝ ' + h * SP_H_MIN + ' 分'], { h, dir: 'h2m' });
     const m = h * SP_H_MIN;
-    return spQ('conv_t', m + ' 分は 何 時間？', '時間', h, 'conv', m + ' ÷ ' + SP_H_MIN, ['1 時間 ＝ ' + SP_H_MIN + ' 分', m + ' ÷ ' + SP_H_MIN + ' ＝ ' + h], { m, dir: 'm2h' });
+    return spQ('conv_t', m + ' 分は 何 時間？', '時間', h, 'conv', m + ' ÷ ' + SP_H_MIN, ['1 時間 ＝ ' + SP_H_MIN + ' 分', m + ' ÷ ' + SP_H_MIN + ' ＝ ' + h + ' 時間'], { m, dir: 'm2h' });
   },
   m_km(rng) {
     const km = spPick(rng, [2, 3, 4, 5, 6, 7, 8, 9, 10, 20, 30, 50]);
     const m = km * SP_KM_M;
-    if (rng.int(2) === 1) return spQ('m_km', '道のり ' + km + ' km は、何 m？', 'm', m, 'conv', km + ' × ' + SP_KM_M, ['1 km ＝ ' + SP_KM_M + ' m', km + ' × ' + SP_KM_M + ' ＝ ' + m], { km, dir: 'km2m' });
-    return spQ('m_km', '道のり ' + m + ' m は、何 km？', 'km', km, 'conv', m + ' ÷ ' + SP_KM_M, ['1 km ＝ ' + SP_KM_M + ' m', m + ' ÷ ' + SP_KM_M + ' ＝ ' + km], { m, dir: 'm2km' });
+    if (rng.int(2) === 1) return spQ('m_km', 'きょり ' + km + ' km は、何 m？', 'm', m, 'conv', km + ' × ' + SP_KM_M, ['1 km ＝ ' + SP_KM_M + ' m', km + ' × ' + SP_KM_M + ' ＝ ' + m + ' m'], { km, dir: 'km2m' });
+    return spQ('m_km', 'きょり ' + m + ' m は、何 km？', 'km', km, 'conv', m + ' ÷ ' + SP_KM_M, ['1 km ＝ ' + SP_KM_M + ' m', m + ' ÷ ' + SP_KM_M + ' ＝ ' + km + ' km'], { m, dir: 'm2km' });
   },
+  // 60 m/分 × 60 分 ＝ 3600 m（1時間で 進む きょり）
   mpm_to_mph(rng) {
     const v = spPick(rng, SP_MPM);
     const ans = v * SP_H_MIN;
-    return spQ('mpm_to_mph', spWhoMpm(v) + 'が 分速 ' + v + ' m で 進みます。1 時間では 何 m 進む？', 'm', ans, 'conv', v + ' × ' + SP_H_MIN,
-      ['1 時間 ＝ ' + SP_H_MIN + ' 分', v + ' × ' + SP_H_MIN + ' ＝ ' + ans], { v });
+    return spQ('mpm_to_mph', spWhoMpm(v) + 'が ' + spVs('分速', v, 'm', SU_M) + 'で 1 時間 進むと、何 m 進む？', 'm', ans, 'conv', v + ' ' + SU_M + ' × ' + SP_H_MIN + ' 分',
+      ['1 時間 ＝ ' + SP_H_MIN + ' 分。' + v + ' ' + SU_M + ' は 1 分で ' + v + ' m', v + ' ' + SU_M + ' × ' + SP_H_MIN + ' 分 ＝ ' + ans + ' m'], { v });
   },
   mps_to_mpm(rng) {
     const v = spPick(rng, SP_MPS);
     const ans = v * SP_MIN_S;
-    return spQ('mps_to_mpm', spWhoMps(v) + 'が 秒速 ' + v + ' m で 進みます。分速 何 m？', 'm', ans, 'conv', v + ' × ' + SP_MIN_S,
-      ['1 分 ＝ ' + SP_MIN_S + ' 秒', v + ' × ' + SP_MIN_S + ' ＝ ' + ans], { v });
+    return spQ('mps_to_mpm', spWhoMps(v) + 'が ' + spVs('秒速', v, 'm', SU_S) + 'で 進みます。分速 何 m（何 ' + SU_M + '）？', SU_M, ans, 'conv', v + ' ' + SU_S + ' × ' + SP_MIN_S + ' 秒',
+      ['1 分 ＝ ' + SP_MIN_S + ' 秒', v + ' ' + SU_S + ' × ' + SP_MIN_S + ' 秒 ＝ ' + ans + ' m（1 分で ' + ans + ' m）', '1 分で ' + ans + ' m なので ' + ans + ' ' + SU_M], { v });
   },
   mpm_to_mps(rng) {
     const k = spPick(rng, SP_MPS);
     const v = k * SP_MIN_S;
-    return spQ('mpm_to_mps', spWhoMps(k) + 'が 分速 ' + v + ' m で 進みます。秒速 何 m？', 'm', k, 'conv', v + ' ÷ ' + SP_MIN_S,
-      ['1 分 ＝ ' + SP_MIN_S + ' 秒', v + ' ÷ ' + SP_MIN_S + ' ＝ ' + k], { v });
+    return spQ('mpm_to_mps', spWhoMps(k) + 'が ' + spVs('分速', v, 'm', SU_M) + 'で 進みます。秒速 何 m（何 ' + SU_S + '）？', SU_S, k, 'conv', v + ' m ÷ ' + SP_MIN_S + ' 秒',
+      ['1 分（' + SP_MIN_S + ' 秒）で ' + v + ' m 進む', v + ' m ÷ ' + SP_MIN_S + ' 秒 ＝ ' + k + ' ' + SU_S + '（1 秒で ' + k + ' m）'], { v });
   },
   mpm_to_kmh(rng) {
     const v = spPick(rng, [50, 100, 200, 300, 400, 500, 1000]);
     const m = v * SP_H_MIN;
     const ans = m / SP_KM_M;
     const w = v <= 50 ? '歩く人' : v <= 100 ? '走る人' : v <= 300 ? '自転車' : '車';
-    return spQ('mpm_to_kmh', w + 'が 分速 ' + v + ' m で 進みます。時速 何 km？', 'km', ans, 'conv', v + ' × ' + SP_H_MIN + ' ÷ ' + SP_KM_M,
-      ['1 時間 ＝ ' + SP_H_MIN + ' 分。' + v + ' × ' + SP_H_MIN + ' ＝ ' + m + '（1 時間で ' + m + ' m）', m + ' ÷ ' + SP_KM_M + ' ＝ ' + ans + '（' + m + ' m ＝ ' + ans + ' km）'], { v });
+    return spQ('mpm_to_kmh', w + 'が ' + spVs('分速', v, 'm', SU_M) + 'で 進みます。時速 何 km（何 ' + SU_H + '）？', SU_H, ans, 'conv', v + ' ' + SU_M + ' × ' + SP_H_MIN + ' 分 ÷ ' + SP_KM_M,
+      [v + ' ' + SU_M + ' × ' + SP_H_MIN + ' 分 ＝ ' + m + ' m（1 時間で ' + m + ' m）', m + ' ÷ ' + SP_KM_M + ' ＝ ' + ans + '（' + m + ' m ＝ ' + ans + ' km）。' + ans + ' ' + SU_H], { v });
   },
   kmh_to_mpm(rng) {
     const v = spPick(rng, [3, 6, 12, 18, 24, 30, 36, 42, 48, 54, 60, 120]);
     const m = v * SP_KM_M;
     const ans = m / SP_H_MIN;
     const w = v <= 6 ? '歩く人' : v <= 18 ? '自転車' : v <= 60 ? '車' : '電車';
-    return spQ('kmh_to_mpm', w + 'が 時速 ' + v + ' km で 進みます。分速 何 m？', 'm', ans, 'conv', v + ' × ' + SP_KM_M + ' ÷ ' + SP_H_MIN,
-      [v + ' × ' + SP_KM_M + ' ＝ ' + m + '（' + v + ' km ＝ ' + m + ' m）', m + ' ÷ ' + SP_H_MIN + ' ＝ ' + ans + '（1 時間 ＝ ' + SP_H_MIN + ' 分）'], { v });
+    return spQ('kmh_to_mpm', w + 'が ' + spVs('時速', v, 'km', SU_H) + 'で 進みます。分速 何 m（何 ' + SU_M + '）？', SU_M, ans, 'conv', v + ' × ' + SP_KM_M + ' m ÷ ' + SP_H_MIN + ' 分',
+      [v + ' × ' + SP_KM_M + ' ＝ ' + m + '（1 時間で ' + v + ' km ＝ ' + m + ' m）', m + ' m ÷ ' + SP_H_MIN + ' 分 ＝ ' + ans + ' ' + SU_M + '（1 分で ' + ans + ' m）'], { v });
   },
   // 時速 → 分速 → 秒速（÷60 を 2回）
   kmh_to_mps(rng) {
@@ -4007,8 +4028,8 @@ const SP_GEN = {
     const mpm = m / SP_H_MIN;
     const ans = mpm / SP_MIN_S;
     const w = v <= 18 ? '自転車' : v <= 72 ? '車' : '新かん線';
-    return spQ('kmh_to_mps', w + 'が 時速 ' + v + ' km で 進みます。秒速 何 m？', 'm', ans, 'conv', v + ' × ' + SP_KM_M + ' ÷ ' + SP_H_MIN + ' ÷ ' + SP_MIN_S,
-      [v + ' × ' + SP_KM_M + ' ＝ ' + m + '（' + v + ' km ＝ ' + m + ' m）', m + ' ÷ ' + SP_H_MIN + ' ＝ ' + mpm + '（分速 ' + mpm + ' m）', mpm + ' ÷ ' + SP_MIN_S + ' ＝ ' + ans + '（秒速 ' + ans + ' m）'], { v });
+    return spQ('kmh_to_mps', w + 'が ' + spVs('時速', v, 'km', SU_H) + 'で 進みます。秒速 何 m（何 ' + SU_S + '）？', SU_S, ans, 'conv', v + ' × ' + SP_KM_M + ' m ÷ ' + SP_H_MIN + ' 分 ÷ ' + SP_MIN_S + ' 秒',
+      [v + ' × ' + SP_KM_M + ' ＝ ' + m + '（1 時間で ' + v + ' km ＝ ' + m + ' m）', m + ' m ÷ ' + SP_H_MIN + ' 分 ＝ ' + mpm + ' ' + SU_M, mpm + ' m ÷ ' + SP_MIN_S + ' 秒 ＝ ' + ans + ' ' + SU_S], { v });
   },
   // 秒速 → 分速 → 時速（×60 を 2回）
   mps_to_kmh(rng) {
@@ -4017,8 +4038,8 @@ const SP_GEN = {
     const mph = mpm * SP_H_MIN;
     const ans = mph / SP_KM_M;
     const w = v <= 5 ? '自転車' : v <= 20 ? '車' : '新かん線';
-    return spQ('mps_to_kmh', w + 'が 秒速 ' + v + ' m で 進みます。時速 何 km？', 'km', ans, 'conv', v + ' × ' + SP_MIN_S + ' × ' + SP_H_MIN + ' ÷ ' + SP_KM_M,
-      [v + ' × ' + SP_MIN_S + ' ＝ ' + mpm + '（分速 ' + mpm + ' m）', mpm + ' × ' + SP_H_MIN + ' ＝ ' + mph + '（1 時間で ' + mph + ' m）', mph + ' ÷ ' + SP_KM_M + ' ＝ ' + ans + '（時速 ' + ans + ' km）'], { v });
+    return spQ('mps_to_kmh', w + 'が ' + spVs('秒速', v, 'm', SU_S) + 'で 進みます。時速 何 km（何 ' + SU_H + '）？', SU_H, ans, 'conv', v + ' ' + SU_S + ' × ' + SP_MIN_S + ' 秒 × ' + SP_H_MIN + ' ÷ ' + SP_KM_M,
+      [v + ' ' + SU_S + ' × ' + SP_MIN_S + ' 秒 ＝ ' + mpm + ' m（' + mpm + ' ' + SU_M + '）', mpm + ' ' + SU_M + ' × ' + SP_H_MIN + ' 分 ＝ ' + mph + ' m（1 時間で ' + mph + ' m）', mph + ' ÷ ' + SP_KM_M + ' ＝ ' + ans + '（' + mph + ' m ＝ ' + ans + ' km）。' + ans + ' ' + SU_H], { v });
   },
 };
 
@@ -4090,7 +4111,7 @@ const SP_REAL = [
   { id: 'S7', text: 'テニスで いちばん速い サーブの 記録は、時速 約 263 □', options: ['km', 'm', 'cm', 'mm'], hint: '時速 263 m だと、アリより おそいかも。',
     explain: '2012年の 記録で 時速 約 263 km（263.4 km）。', src: 'Sam Groth の 263.4 km/h（2012年。解説記事）' },
   { id: 'S8', text: '秒速 50 m の サーブが、25 m 進むのに かかる時間は？', options: ['0.5 秒', '5 秒', '0.05 秒', '50 秒'],
-    hint: '1秒で 50 m。25 m は 50 m の 半分。', explain: '道のりが 半分なので、時間も 1秒の 半分で 0.5 秒。まばたきくらいの 時間！', src: 'テニスコートの長さ 約 24 m（ITF の寸法 23.77 m）。問題文で数を決めている' },
+    hint: '1秒で 50 m。25 m は 50 m の 半分。', explain: 'きょりが 半分なので、時間も 1秒の 半分で 0.5 秒。まばたきくらいの 時間！', src: 'テニスコートの長さ 約 24 m（ITF の寸法 23.77 m）。問題文で数を決めている' },
   { id: 'S9', text: '世界一 速い アリ（さばくの シルバーアリ）は 秒速 約 85 cm。1分で およそ 何 m 進む？', options: ['約 50 m', '約 5 m', '約 500 m', '約 85 m'],
     hint: '85 cm は 1 m より 少し 短い。1分 ＝ 60 秒。1秒で 1 m なら 1分で 60 m。', explain: '1分で 60 m より 少し 短くて、およそ 50 m（くわしく 計算すると 51 m）。アリにしては とても速い！',
     src: 'サハラシルバーアリ 秒速 85.5 cm（ウルム大学の研究の報道）' },
@@ -4565,7 +4586,7 @@ function skQLabel(qk) {
   return s;
 }
 
-globalThis.KR = { decMake, decShift, decToString, decFromString, decParseInput, decEquals, decDigits, decFromFraction, decGcd, UNIT_LEVELS, UNIT_PAIRS, unitExp, unitItemsAll, unitItems, unitItemByKey, unitLadder, rngCrypto, qPick, qShuffle, qAllowedTypes, qMakeS, qOpLabel, qApplyOp, qOptions, qMakeQuestion, qMakeDrill, qCheck, qFlowStart, qFlowHint, qFlowChoose, qFlowInput, qFlowRecord, qFlowFirstRecord, qFlowRetried, PG_STREAK_TO_DOWN, PG_RECENT_MAX, PG_CHECK_INTERVAL_DAYS, PG_SESSION_SIZE, PG_MAX_CHECKS, PG_SLIP_DAYS, PG_PROBE_MAX, pgToday, pgDaysBetween, pgNewItem, pgMastered, pgRecord, pgRecordProbe, pgPlace, pgMarks, pgIsCheckDue, pgWeight, pgPickNormal, pgMarkProbes, pgLevelProgress, pgEvents, pgNextStep, pgMasteredKeys, pgPickL4, pgL4Ready, pgL4Need, pgWeakKeys, pgPickReview, pgJumpKeys, pgPickJump, pgRecordJump, SLOT_SYMBOLS, SLOT_REEL, SLOT_REEL_RIGHT, SLOT_REVIEW_MULT, slotReviewBonus, SLOT_JUMP_MULT, slotJumpBonus, SLOT_DRILL_GIVES_SLOT, slotCompute, slotFormula, slotSpin, SLOT_THEMES, slotThemesFor, RS_DEFAULT, rsHiddenBeforeDraw, rsPrizeTier, rsOmake, RS_SECRET, rsSecretAt, RS_ITEM_MAX, rsPrizeLabel, RS_MAX_TICKETS, rsValidate, rsExpected, rsSig, rsNewBox, rsBoxEmpty, rsCurrentBox, rsMonthCap, rsCanDraw, rsDraw, SLOT_AN_REEL, slotAnzanReel, slotSpinAnzan, SLOT_SPEED_MULT, slotSpeedBonus, STORE_SCHEMA, STORE_KEY, STORE_KEY_BROKEN, STORE_KEY_BEFORE_IMPORT, STORE_KEY_LOCK, STORE_LOCK_TTL_MS, STORE_SESSIONS_MAX, STORE_UNDO_HOURS, STORE_PREFIX_KEY_RE, STORE_LOG_MAX, STORE_LOG_KINDS, STORE_BEST_MAX, STORE_DEFAULT_NAMES, STORE_RS_COST_DEFAULT, storeUpgrade, storeClone, storeInitial, storeValidate, storeLoad, storeLockAcquire, storeLockRelease, storeSave, storeProfile, storeSetItem, storeSetPrefix, storeApplyTime, storeApplyMemtest, storeApplyBonus, storeAddLog, storeSetRank, storeSetUnlocked, storeSetClock, storeSetWord, storeSetMeaning, storeAddDrill, storeApplySession, storeClearPending, storeExchange, storeRsCost, storeSetRsCost, storeRewardSlot, storeSetRewardSlot, storeMonthYen, storeRsMaxYen, storeSpinReward, storeSetRewards, storeRename, storeSetTheme, storeResetProfile, storeResetAll, storeMarkExported, storeExportText, storeParseImport, storeImportSummary, storeBackupBeforeImport, storeReadBeforeImport, storeClearBeforeImport, storeAdoptImported, storeSetAnzanBest, storeSetStat, storeAddSpeed, CHARA_LIST, CHARA_MOODS, CHARA_LINES, charaLine, charaForLevel, charaSvg, charaLiterSvg, AV_MOODS, AV_IDS, avatarSvg, avMoodFromResult, avMood, avIsFirst, PREFIXES, PREFIX_KINDS, PREFIX_BOX_MAX, prefixById, prefixKeys, prefixFactorLabel, prefixMakeQuestion, prefixRecord, prefixLearned, prefixPick, prefixTableHtml, MN_DONE_BOX, MEANING, mnById, mnForLevel, mnMakeQuestion, mnRecord, mnDone, mnNextFor, mnLevelDone, WD_DONE_BOX, WORD, wdById, wdMakeQuestion, wdRecord, wdDone, wdKeysFor, wdPick, REAL, realById, realPick, realMakeQuestion, whyChain, whyFactor, whyMoney, CP_MAX_K, cpPairs, cpCompare, cpNum, cpFmt, cpMakeQuestion, cpPick, AN_KINDS, AN_SESSION_SIZE, anMakeQuestion, anMakeSet, anCheck, AL_MAX_PER, AL_MS_MAX, alQKey, alAttempt, AL_EVENTS, alSession, alPruneCount, AL_CSV_COLS, alCsv, GR_Q_MAX, GR_D_MAX, GR_FIRST_DAYS, GR_RECENT_DAYS, GR_MIN_N, GR_ACC_UP, GR_TIME_DOWN, GR_GROUP_NAMES, grGroup, grRecord, grCompare, CK_FACTORS, CK_SESSION_SIZE, CK_MAX_CHECKS, CK_ITEMS, ckById, ckOpLabel, ckOptions, ckMakeQuestion, ckFlowStart, ckFlowHint, ckFlowChoose, ckFlowInput, ckFlowRecord, ckFirstRecord, ckPick, ckHasWork, ckPickLabel, SP_FOR, SP_SESSION_SIZE, SP_DONE_OK, SP_FACTORS, SP_LEVELS, SP_CONV_TYPES, SP_TYPES, spMakeQuestion, spMakeSet, spStatus, SP_REAL, SP_REAL_SIZE, spRealSet, MT_POINTS, MT_MIN_MASTERED, MT_LOGIN_BONUS, MT_WEEK_STAMPS, MT_WEEK_BONUS, mtPoints, mtCandidates, mtAvailable, mtDoneToday, mtPick, mtWeekStart, mtWeekStamps, mtDueBonuses, TC_SECONDS, TC_DAILY_MAX, TC_UNLOCK_MASTERED, TC_WRONG_SHOW_MS, tcMakeQuestion, tcPoints, tcScore, tcCountToday, tcPointsFromScore, tcPointsFor, tcReady, coClockCleared, coClockMastered, coWordLevels, coLevelCleared, CO_RECENT_DAYS, CO_ERR_MIN, coRecentErrors, coLevelHasWork, coL4Available, coTimeAvailable, coRecommend, coSessionEvents, CO_RANKS, coRankStats, coRankIndex, coCheckWaiting, coLevelStages, CO_WEEK_KINDS, coWeekDone, CO_OTHER_MODES, CO_OTHER_DAILY_MAX, CO_OTHER_DAILY_MAX_BY, coOtherMax, coOtherLeft, coRealLevels, skList, skQLabel };
+globalThis.KR = { decMake, decShift, decToString, decFromString, decParseInput, decEquals, decDigits, decFromFraction, decGcd, UNIT_LEVELS, UNIT_PAIRS, unitExp, unitItemsAll, unitItems, unitItemByKey, unitLadder, rngCrypto, qPick, qShuffle, qAllowedTypes, qMakeS, qOpLabel, qApplyOp, qOptions, qMakeQuestion, qMakeDrill, qCheck, qFlowStart, qFlowHint, qFlowChoose, qFlowInput, qFlowRecord, qFlowFirstRecord, qFlowRetried, PG_STREAK_TO_DOWN, PG_RECENT_MAX, PG_CHECK_INTERVAL_DAYS, PG_SESSION_SIZE, PG_MAX_CHECKS, PG_SLIP_DAYS, PG_PROBE_MAX, pgToday, pgDaysBetween, pgNewItem, pgMastered, pgRecord, pgRecordProbe, pgPlace, pgMarks, pgIsCheckDue, pgWeight, pgPickNormal, pgMarkProbes, pgLevelProgress, pgEvents, pgNextStep, pgMasteredKeys, pgPickL4, pgL4Ready, pgL4Need, pgWeakKeys, pgPickReview, pgJumpKeys, pgPickJump, pgRecordJump, SLOT_SYMBOLS, SLOT_REEL, SLOT_REEL_RIGHT, SLOT_REVIEW_MULT, slotReviewBonus, SLOT_JUMP_MULT, slotJumpBonus, SLOT_DRILL_GIVES_SLOT, slotCompute, slotFormula, slotSpin, SLOT_THEMES, slotThemesFor, RS_DEFAULT, rsHiddenBeforeDraw, rsPrizeTier, rsOmake, RS_SECRET, rsSecretAt, RS_ITEM_MAX, rsPrizeLabel, RS_MAX_TICKETS, rsValidate, rsExpected, rsSig, rsNewBox, rsBoxEmpty, rsCurrentBox, rsMonthCap, rsCanDraw, rsDraw, SLOT_AN_REEL, slotAnzanReel, slotSpinAnzan, SLOT_SPEED_MULT, slotSpeedBonus, STORE_SCHEMA, STORE_KEY, STORE_KEY_BROKEN, STORE_KEY_BEFORE_IMPORT, STORE_KEY_LOCK, STORE_LOCK_TTL_MS, STORE_SESSIONS_MAX, STORE_UNDO_HOURS, STORE_PREFIX_KEY_RE, STORE_LOG_MAX, STORE_LOG_KINDS, STORE_BEST_MAX, STORE_DEFAULT_NAMES, STORE_RS_COST_DEFAULT, storeUpgrade, storeClone, storeInitial, storeValidate, storeLoad, storeLockAcquire, storeLockRelease, storeSave, storeProfile, storeSetItem, storeSetPrefix, storeApplyTime, storeApplyMemtest, storeApplyBonus, storeAddLog, storeSetRank, storeSetUnlocked, storeSetClock, storeSetWord, storeSetMeaning, storeAddDrill, storeApplySession, storeClearPending, storeExchange, storeRsCost, storeSetRsCost, storeRewardSlot, storeSetRewardSlot, storeMonthYen, storeRsMaxYen, storeSpinReward, storeSetRewards, storeRename, storeSetTheme, storeResetProfile, storeResetAll, storeMarkExported, storeExportText, storeParseImport, storeImportSummary, storeBackupBeforeImport, storeReadBeforeImport, storeClearBeforeImport, storeAdoptImported, storeSetAnzanBest, storeSetStat, storeAddSpeed, CHARA_LIST, CHARA_MOODS, CHARA_LINES, charaLine, charaForLevel, charaSvg, charaLiterSvg, AV_MOODS, AV_IDS, avatarSvg, avMoodFromResult, avMood, avIsFirst, PREFIXES, PREFIX_KINDS, PREFIX_BOX_MAX, prefixById, prefixKeys, prefixFactorLabel, prefixMakeQuestion, prefixRecord, prefixLearned, prefixPick, prefixTableHtml, MN_DONE_BOX, MEANING, mnById, mnForLevel, mnMakeQuestion, mnRecord, mnDone, mnNextFor, mnLevelDone, WD_DONE_BOX, WORD, wdById, wdMakeQuestion, wdRecord, wdDone, wdKeysFor, wdPick, REAL, realById, realPick, realMakeQuestion, whyChain, whyFactor, whyMoney, CP_MAX_K, cpPairs, cpCompare, cpNum, cpFmt, cpMakeQuestion, cpPick, AN_KINDS, AN_SESSION_SIZE, anMakeQuestion, anMakeSet, anCheck, AL_MAX_PER, AL_MS_MAX, alQKey, alAttempt, AL_EVENTS, alSession, alPruneCount, AL_CSV_COLS, alCsv, GR_Q_MAX, GR_D_MAX, GR_FIRST_DAYS, GR_RECENT_DAYS, GR_MIN_N, GR_ACC_UP, GR_TIME_DOWN, GR_GROUP_NAMES, grGroup, grRecord, grCompare, CK_FACTORS, CK_SESSION_SIZE, CK_MAX_CHECKS, CK_ITEMS, ckById, ckOpLabel, ckOptions, ckMakeQuestion, ckFlowStart, ckFlowHint, ckFlowChoose, ckFlowInput, ckFlowRecord, ckFirstRecord, ckPick, ckHasWork, ckPickLabel, SP_FOR, SP_SESSION_SIZE, SP_DONE_OK, SP_FACTORS, SP_LEVELS, SP_CONV_TYPES, SP_TYPES, SP_SU, spMakeQuestion, spMakeSet, spStatus, SP_REAL, SP_REAL_SIZE, spRealSet, MT_POINTS, MT_MIN_MASTERED, MT_LOGIN_BONUS, MT_WEEK_STAMPS, MT_WEEK_BONUS, mtPoints, mtCandidates, mtAvailable, mtDoneToday, mtPick, mtWeekStart, mtWeekStamps, mtDueBonuses, TC_SECONDS, TC_DAILY_MAX, TC_UNLOCK_MASTERED, TC_WRONG_SHOW_MS, tcMakeQuestion, tcPoints, tcScore, tcCountToday, tcPointsFromScore, tcPointsFor, tcReady, coClockCleared, coClockMastered, coWordLevels, coLevelCleared, CO_RECENT_DAYS, CO_ERR_MIN, coRecentErrors, coLevelHasWork, coL4Available, coTimeAvailable, coRecommend, coSessionEvents, CO_RANKS, coRankStats, coRankIndex, coCheckWaiting, coLevelStages, CO_WEEK_KINDS, coWeekDone, CO_OTHER_MODES, CO_OTHER_DAILY_MAX, CO_OTHER_DAILY_MAX_BY, coOtherMax, coOtherLeft, coRealLevels, skList, skQLabel };
 if (typeof document !== 'undefined') {
 // ---- src/ui/app.js ----
 // ui/app.js — 画面の描画とイベント。logic の関数は同じスコープに連結されている（build.mjs）。設計 §9
@@ -4989,7 +5010,7 @@ function uiHome() {
   h += '</div>';
   // とくべつ単元「はやさ」（D-059）: じーじょ・おかんぴん・おとんぴん だけ
   if (SP_FOR.includes(p.id)) {
-    h += '<h2>とくべつ単元 はやさ</h2><p class="muted">速さ・時間・道のり。解いた分だけ「できること」が ふえるよ。</p><div class="grid2">';
+    h += '<h2>とくべつ単元 はやさ</h2><p class="muted">速さ・時間・きょり。解いた分だけ「できること」が ふえるよ。</p><div class="grid2">';
     for (const l of SP_LEVELS) {
       const types = l.conv ? SP_CONV_TYPES : SP_TYPES.filter((t) => t.level === l.id).map((t) => t.id);
       const done = types.filter((t) => spStatus(p.speed, t) === 'done').length;
@@ -5512,16 +5533,17 @@ function uiSec(ms) {
   return (Math.floor(ms / 100) / 10).toFixed(1) + '秒'; // 表示だけ（記録はミリ秒の整数）
 }
 // ---------- とくべつ単元「はやさ」（D-059。設計 §13.55） ----------
-// 道のり ＝ 速さ × 時間 の図。もとめるところ（kind）に色をつける
+// きょり ＝ 速さ × 時間 の図。もとめるところ（kind）に色をつける
 function uiSpTri(kind) {
   const on = (k) => (k === kind ? ' class="on"' : '');
-  return '<div class="sp-tri"><div' + on('d') + '>道のり</div><div class="sp-bot"><span' + on('v') + '>速さ</span><b>×</b><span' + on('t') + '>時間</span></div></div>';
+  return '<div class="sp-tri"><div' + on('d') + '>きょり</div><div class="sp-bot"><span' + on('v') + '>速さ</span><b>×</b><span' + on('t') + '>時間</span></div></div>';
 }
 // 時速・分速・秒速 と km・m の はしご
 function uiSpLadder() {
   const f = SP_FACTORS;
   const step = (a, b) => '<i>÷' + a + ' →<br>← ×' + b + '</i>';
-  return '<div class="sp-ladder"><span>時速</span>' + step(f.hMin, f.hMin) + '<span>分速</span>' + step(f.minS, f.minS) + '<span>秒速</span></div>' +
+  const u = (name, su) => '<span>' + name + '<small>' + uiEsc(su) + '</small></span>'; // 速さの単位も（D-061）
+  return '<div class="sp-ladder">' + u('時速', SP_SU.kmh) + step(f.hMin, f.hMin) + u('分速', SP_SU.mpm) + step(f.minS, f.minS) + u('秒速', SP_SU.mps) + '</div>' +
     '<div class="sp-ladder"><span>km</span><i>×' + f.kmM + ' →<br>← ÷' + f.kmM + '</i><span>m</span></div>';
 }
 function uiSpFig(q) {
