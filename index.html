@@ -175,10 +175,24 @@ table.place td.lab { border: none; font-size: 18px; text-align: right; width: au
 .sp-tip.ng { background: #fff4e0; border-color: #f0b35a; }
 .sp-tip .steps { margin: 4px 0 0; padding-left: 1.6em; }
 .sp-fig { margin: 8px 0; text-align: center; }
-.sp-tri { display: inline-block; border: 3px solid var(--accent); border-radius: 14px; overflow: hidden; min-width: 220px; }
-.sp-tri > div:first-child { padding: 6px 10px; border-bottom: 3px solid var(--accent); font-weight: bold; }
-.sp-bot { display: flex; align-items: center; justify-content: space-around; padding: 6px 10px; font-weight: bold; }
-.sp-tri .on { background: #fff1c9; color: #c0392b; border-radius: 8px; padding: 0 6px; }
+/* はじき の図（D-062） */
+.hj { position: relative; display: inline-flex; flex-direction: column; width: 120px; height: 120px; border: 3px solid var(--accent); border-radius: 50%; overflow: hidden; background: #fff; flex: none; }
+.hj.big { width: 180px; height: 180px; font-size: 1.3em; }
+.hj > div { flex: 1; }
+.hj-d { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; padding-bottom: 2px; border-bottom: 3px solid var(--accent); }
+.hj-bot { display: flex; }
+.hj-v, .hj-t { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; padding-top: 2px; }
+.hj-v { border-right: 3px solid var(--accent); }
+.hj b { font-size: 1.5em; line-height: 1.1; }
+.hj small { font-size: .65em; line-height: 1.1; }
+.hj .on { background: #fff1c9; color: #c0392b; }
+.hj i { position: absolute; font-style: normal; font-weight: bold; color: #fff; background: var(--accent); border-radius: 50%; width: 1.4em; height: 1.4em; line-height: 1.4em; text-align: center; transform: translate(-50%, -50%); }
+.hj-x { left: 50%; top: 88%; }
+.hj-w { left: 9%; top: 50%; }
+.hj-row { display: inline-flex; align-items: center; gap: 10px; text-align: left; }
+.hj-card { display: flex; align-items: center; gap: 12px; border: 2px solid #e5dcc8; border-radius: 14px; padding: 8px 12px; margin: 8px 0; }
+.hj-card h3, .hj-card p { margin: 4px 0; }
+.center { text-align: center; }
 .sp-formula { margin-top: 4px; font-weight: bold; }
 .sp-ladder { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 6px 0; flex-wrap: wrap; }
 .sp-ladder span { padding: 4px 10px; border: 2px solid var(--accent); border-radius: 10px; font-weight: bold; background: var(--bg); }
@@ -246,8 +260,14 @@ input[id^="ans"]:focus { outline: 3px solid var(--accent); outline-offset: 1px; 
   .opt-txt span + span { font-size: 22px; }
   /* はやさの図は スマホでは小さく（D-059） */
   .sp-fig { margin: 4px 0; font-size: 15px; }
-  .sp-tri { min-width: 0; }
-  .sp-tri > div:first-child, .sp-bot { padding: 2px 8px; }
+  .hj { width: 108px; height: 108px; font-size: 14px; }
+  .hj.big { width: 150px; height: 150px; font-size: 17px; }
+  /* 問題の画面では 小さく（答えの欄とテンキーが 下に 固定されるため） */
+  .sp-fig .hj:not(.big) { width: 72px; height: 72px; font-size: 12px; }
+  .sp-fig .hj:not(.big) small { display: none; }
+  .hj-row { gap: 6px; }
+  .hj-row .sp-formula { font-size: 14px; }
+  .hj-card { gap: 8px; padding: 6px 8px; }
   .sp-ladder { gap: 3px; margin: 3px 0; }
   .sp-ladder span { padding: 2px 6px; }
   .qtext.word { font-size: 20px; }
@@ -5010,7 +5030,8 @@ function uiHome() {
   h += '</div>';
   // とくべつ単元「はやさ」（D-059）: じーじょ・おかんぴん・おとんぴん だけ
   if (SP_FOR.includes(p.id)) {
-    h += '<h2>とくべつ単元 はやさ</h2><p class="muted">速さ・時間・きょり。解いた分だけ「できること」が ふえるよ。</p><div class="grid2">';
+    h += '<h2>とくべつ単元 はやさ</h2><p class="muted">速さ・時間・きょり。解いた分だけ「できること」が ふえるよ。</p>';
+    h += '<p><button data-act="hajiki">はじき の図<br><span class="muted">速さ・時間・きょりの 関係と とき方</span></button></p><div class="grid2">';
     for (const l of SP_LEVELS) {
       const types = l.conv ? SP_CONV_TYPES : SP_TYPES.filter((t) => t.level === l.id).map((t) => t.id);
       const done = types.filter((t) => spStatus(p.speed, t) === 'done').length;
@@ -5533,11 +5554,19 @@ function uiSec(ms) {
   return (Math.floor(ms / 100) / 10).toFixed(1) + '秒'; // 表示だけ（記録はミリ秒の整数）
 }
 // ---------- とくべつ単元「はやさ」（D-059。設計 §13.55） ----------
-// きょり ＝ 速さ × 時間 の図。もとめるところ（kind）に色をつける
-function uiSpTri(kind) {
-  const on = (k) => (k === kind ? ' class="on"' : '');
-  return '<div class="sp-tri"><div' + on('d') + '>きょり</div><div class="sp-bot"><span' + on('v') + '>速さ</span><b>×</b><span' + on('t') + '>時間</span></div></div>';
+// はじき の図（D-062）: 上が き（きょり）、下の左が は（はやさ）、右が じ（時間）。
+// もとめるところ（kind: d・v・t）を「？」にして色を つけ、かける（×）か わる（÷）かを 線の上に 出す。kind が無いときは 両方
+function uiHajiki(kind, big) {
+  const part = (k, ch, name) => '<div class="hj-' + k + (k === kind ? ' on' : '') + '"><b>' + (k === kind ? '？' : ch) + '</b><small>' + name + '</small></div>';
+  const op = kind === 'd' ? '<i class="hj-x">×</i>' : kind === 'v' || kind === 't' ? '<i class="hj-w">÷</i>' : '<i class="hj-x">×</i><i class="hj-w">÷</i>';
+  return '<div class="hj' + (big ? ' big' : '') + '">' + part('d', 'き', 'きょり') + '<div class="hj-bot">' + part('v', 'は', 'はやさ') + part('t', 'じ', '時間') + '</div>' + op + '</div>';
 }
+// はじき の図の 読み方（1行）
+const UI_HJ_READ = {
+  d: '「き」を かくすと「は」と「じ」が 横に ならぶ → かける',
+  v: '「は」を かくすと「き」が 上、「じ」が 下 → わる',
+  t: '「じ」を かくすと「き」が 上、「は」が 下 → わる',
+};
 // 時速・分速・秒速 と km・m の はしご
 function uiSpLadder() {
   const f = SP_FACTORS;
@@ -5547,7 +5576,27 @@ function uiSpLadder() {
     '<div class="sp-ladder"><span>km</span><i>×' + f.kmM + ' →<br>← ÷' + f.kmM + '</i><span>m</span></div>';
 }
 function uiSpFig(q) {
-  return '<div class="sp-fig">' + (q.kind === 'conv' ? uiSpLadder() : uiSpTri(q.kind) + '<div class="sp-formula">' + uiEsc(q.formula) + '</div>') + '</div>';
+  return '<div class="sp-fig">' + (q.kind === 'conv' ? uiSpLadder() : '<div class="hj-row">' + uiHajiki(q.kind) + '<div class="sp-formula">' + uiEsc(q.formula) + '<br><small>' + uiEsc(UI_HJ_READ[q.kind]) + '</small></div></div>') + '</div>';
+}
+
+// はじき の 説明の画面（D-062）: ホームの「はやさ」から 開く
+function uiHajikiScreen() {
+  let h = '<h1>はじき の図</h1><p>速さ・時間・きょりの 関係を 1つの 図に したもの。<b>は</b> ＝ はやさ、<b>じ</b> ＝ 時間、<b>き</b> ＝ きょり。<br>もとめたい ところを 指で かくすと、かけるか わるかが わかるよ。</p>';
+  h += '<div class="sp-fig">' + uiHajiki('', true) + '</div><p class="muted center">たての線は ×（かける）、横の線は ÷（わる）</p>';
+  const cards = [
+    { k: 'd', t: 'きょり を もとめる', f: 'きょり ＝ はやさ × 時間', ex: '分速 60 m で 60 分 進むと？', calc: '60 m/分 × 60 分 ＝ 3600 m' },
+    { k: 'v', t: 'はやさ を もとめる', f: 'はやさ ＝ きょり ÷ 時間', ex: '3600 m を 60 分で 進むと？', calc: '3600 m ÷ 60 分 ＝ 60 m/分' },
+    { k: 't', t: '時間 を もとめる', f: '時間 ＝ きょり ÷ はやさ', ex: '3600 m を 分速 60 m で 進むと？', calc: '3600 m ÷ 60 m/分 ＝ 60 分' },
+  ];
+  for (const c of cards) {
+    h += '<div class="hj-card">' + uiHajiki(c.k) + '<div><h3>' + c.t + '</h3><p>' + uiEsc(UI_HJ_READ[c.k]) + '</p><p class="sp-formula">' + c.f + '</p><p>れい: ' + c.ex + '<br><b>' + c.calc + '</b></p></div></div>';
+  }
+  h += '<h2>単位の 見方</h2><ul class="list"><li><b>60 m/分</b> は「1 分で 60 m 進む」はやさ。「/分」は「1 分 あたり」。</li>' +
+    '<li>m/分 × 分 → <b>m</b>（「/分」と「分」が 消しあって m が のこる）</li><li>m ÷ 分 → <b>m/分</b></li><li>m ÷ m/分 → <b>分</b></li></ul>';
+  h += '<h2>とき方の じゅんばん</h2><ol class="steps"><li>何を もとめるか 見つける（きょり？ はやさ？ 時間？）</li><li>はじき の図で かくして、かけるか わるかを 決める</li>' +
+    '<li>単位を そろえる（m/分 なら きょりは m、時間は 分。ちがうときは「なおし方 特訓」の やり方で 直す）</li><li>計算して、答えに 単位を つける</li></ol>';
+  h += '<p><button class="primary big" data-act="hajikiback">もどる</button></p>';
+  return h;
 }
 function uiSpeed() {
   const pl = uiS.play;
@@ -6719,6 +6768,7 @@ function uiRender() {
   else if (scr === 'rewards') h = uiRewards();
   else if (scr === 'adult') h = uiAdult();
   else if (scr === 'why') h = uiWhyScreen();
+  else if (scr === 'hajiki') h = uiHajikiScreen();
   else if (scr === 'skills') h = uiSkills();
   else if (scr === 'time') h = uiS.tc ? uiTime() : uiHome();
   else if (scr === 'tresult') h = uiTimeResult();
@@ -6817,6 +6867,8 @@ function uiOnClick(e) {
     case 'skills': uiS.screen = 'skills'; break;
     case 'skillsback': uiS.screen = 'home'; break;
     case 'whyback': uiS.screen = 'home'; break;
+    case 'hajiki': uiS.screen = 'hajiki'; break; // D-062
+    case 'hajikiback': uiS.screen = 'home'; break;
     case 'hint':
       if (uiS.play && uiS.play.mode === 'memtest') break;
       if (uiS.play && uiS.play.mode === 'jump') uiS.play.hintUsed = true; // 補助なしの1.5倍が ふつうに戻る（D-034）
