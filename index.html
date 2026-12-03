@@ -3788,6 +3788,8 @@ function ckPickLabel(id) {
 // ---- src/logic/speed.js ----
 // speed.js — じーじょの とくべつ単元「はやさ」（速さ・時間・道のり。D-059）。設計 §13.55
 // 係数は units.js（km と m）と clock.js（時間・分・秒）から作る（ここに 1000・60 を書かない）。答えは正の整数。
+// D-060: 計算は ぜんぶ 暗算で できる数（九九 と 0 の つけはずし）。初級〜上級は 問題の中で 単位を 直さず、
+// はやさ・時間・道のりの 関係に 集中する。単位を 直す問題は「なおし方 特訓」に まとめる。
 
 const SP_FOR = ['p2', 'p4', 'p5']; // この単元を出すメンバー（じーじょ。D-059 で おかんぴん・おとんぴん も）
 const SP_SESSION_SIZE = 5;
@@ -3796,19 +3798,18 @@ const SP_DONE_OK = 3; // 1回目・ヒントなしの正解が この数で「�
 const SP_KM_M = 10 ** (unitExp(1, 'km') - unitExp(1, 'm')); // 1 km は何 m
 const SP_H_MIN = CK_FACTORS['時間>分']; // 1 時間は何分
 const SP_MIN_S = CK_FACTORS['分>秒']; // 1 分は何秒
-const SP_H_S = SP_H_MIN * SP_MIN_S; // 1 時間は何秒
 // 画面の図（はしご）に出す倍率
 const SP_FACTORS = { kmM: SP_KM_M, hMin: SP_H_MIN, minS: SP_MIN_S };
 
 const SP_LEVELS = [
-  { id: 1, name: '初級', sub: '図と式を 見ながら' },
-  { id: 2, name: '中級', sub: '時速・分速を 直す' },
-  { id: 3, name: '上級', sub: '秒速・2つの区間・小数の時間' },
-  { id: 4, name: 'なおし方 特訓', sub: '時速・分速・秒速を 直す', conv: true },
+  { id: 1, name: '初級', sub: '時速と 時間・分速と 分' },
+  { id: 2, name: '中級', sub: '秒速・新かん線や 飛行機' },
+  { id: 3, name: '上級', sub: '○分・○時間30分・2つの区間・くらべる' },
+  { id: 4, name: 'なおし方 特訓', sub: '時間と 分・km と m・時速・分速・秒速を 直す', conv: true },
   { id: 5, name: '身近な はやさ', sub: '新かん線・宇宙ステーション・アリ', real: true },
 ];
 // なおし方 特訓（級 4）に出す 種類（やさしい順）
-const SP_CONV_TYPES = ['mpm_to_mph', 'mps_to_mpm', 'mpm_to_mps', 'mpm_to_kmh', 'kmh_to_mpm', 'kmh_to_mps', 'mps_to_kmh'];
+const SP_CONV_TYPES = ['conv_t', 'm_km', 'mpm_to_mph', 'mps_to_mpm', 'mpm_to_mps', 'mpm_to_kmh', 'kmh_to_mpm', 'kmh_to_mps', 'mps_to_kmh'];
 
 // 種類（できることリストの言葉にも使う）
 const SP_TYPES = [
@@ -3816,185 +3817,208 @@ const SP_TYPES = [
   { id: 'v_kmh', level: 1, name: '速さを もとめられる（時速）' },
   { id: 't_kmh', level: 1, name: 'かかる時間を もとめられる（時速）' },
   { id: 'd_mpm', level: 1, name: '道のりを もとめられる（分速と 分）' },
-  { id: 'conv_t', level: 1, name: '時間と 分を 直せる' },
-  { id: 'mpm_to_mph', level: 1, name: '分速を「1時間に 何 m」に 直せる（×60）' },
-  { id: 'm_km', level: 1, name: '道のりの m を km に 直せる' },
-  { id: 'mps_to_mpm', level: 2, name: '秒速を 分速に 直せる（×60）' },
-  { id: 'mpm_to_mps', level: 2, name: '分速を 秒速に 直せる（÷60）' },
-  { id: 'd_kmh_min', level: 2, name: '時速と 分で 道のりを もとめられる' },
-  { id: 'mpm_to_kmh', level: 2, name: '分速を 時速に 直せる' },
-  { id: 'kmh_to_mpm', level: 2, name: '時速を 分速に 直せる' },
-  { id: 't_mpm_km', level: 2, name: '分速と km で かかる時間（分）を もとめられる' },
-  { id: 'kmh_to_mps', level: 3, name: '時速を 秒速に 直せる' },
-  { id: 'mps_to_kmh', level: 3, name: '秒速を 時速に 直せる' },
-  { id: 't_kmh_min', level: 3, name: '時速と km で かかる時間（分）を もとめられる' },
+  { id: 'v_mpm', level: 1, name: '速さを もとめられる（分速）' },
+  { id: 't_mpm', level: 1, name: 'かかる時間を もとめられる（分速）' },
+  { id: 'd_mps', level: 2, name: '道のりを もとめられる（秒速と 秒）' },
+  { id: 'v_mps', level: 2, name: '速さを もとめられる（秒速）' },
+  { id: 't_mps', level: 2, name: 'かかる時間を もとめられる（秒速）' },
+  { id: 'd_fast', level: 2, name: '新かん線・飛行機の 道のりを もとめられる' },
+  { id: 't_fast', level: 2, name: '新かん線・飛行機の かかる時間を もとめられる' },
+  { id: 'd_kmh_min', level: 3, name: '時速と ○分で 道のりを もとめられる' },
+  { id: 'd_half', level: 3, name: '「○時間30分」の 道のりを もとめられる' },
   { id: 'two_legs', level: 3, name: '2つの区間の 道のりを たせる' },
-  { id: 'd_dec_h', level: 3, name: '小数の時間で 道のりを もとめられる' },
+  { id: 'compare', level: 3, name: 'どちらが 速いか くらべられる' },
+  { id: 'conv_t', level: 4, name: '時間と 分を 直せる' },
+  { id: 'm_km', level: 4, name: 'km と m を 直せる' },
+  { id: 'mpm_to_mph', level: 4, name: '分速を「1時間に 何 m」に 直せる（×60）' },
+  { id: 'mps_to_mpm', level: 4, name: '秒速を 分速に 直せる（×60）' },
+  { id: 'mpm_to_mps', level: 4, name: '分速を 秒速に 直せる（÷60）' },
+  { id: 'mpm_to_kmh', level: 4, name: '分速を 時速に 直せる' },
+  { id: 'kmh_to_mpm', level: 4, name: '時速を 分速に 直せる' },
+  { id: 'kmh_to_mps', level: 4, name: '時速を 秒速に 直せる' },
+  { id: 'mps_to_kmh', level: 4, name: '秒速を 時速に 直せる' },
   { id: 'real', level: 5, name: '身近な はやさが イメージできる' },
 ];
 
 const spR = (rng, lo, hi) => lo + rng.int(hi - lo + 1);
 const spPick = (rng, list) => list[rng.int(list.length)];
 const SP_F = { d: '道のり ＝ 速さ × 時間', v: '速さ ＝ 道のり ÷ 時間', t: '時間 ＝ 道のり ÷ 速さ' };
-const SP_RIDE = [
-  { n: '自転車', lo: 8, hi: 18 },
-  { n: '車', lo: 30, hi: 60 },
-  { n: '電車', lo: 60, hi: 120 },
-];
-const SP_WALK = [50, 55, 60, 65, 70, 75, 80];
-// 時速（10倍した整数でもよい形で km）に合う 乗り物・人
-function spWho(kmh) {
-  if (kmh < 8) return '歩く人';
-  if (kmh < 25) return '自転車';
-  if (kmh < 80) return '車';
-  return '電車';
-}
+// 暗算で できる数だけを 使う（D-060）
+const SP_T_SMALL = [2, 3, 4, 5, 6, 7, 8, 9]; // 時間（1けた）
+const SP_T_MID = [2, 3, 4, 5, 6, 7, 8, 9, 10, 20, 30]; // 分・秒（1けた か 10・20・30）
+const SP_KMH = [10, 20, 30, 40, 50, 60, 70, 80, 90, 100]; // 時速（10 の倍数）
+const SP_MPM = [40, 50, 60, 70, 80, 90, 100, 200, 300]; // 分速
+const SP_MPS = [2, 3, 4, 5, 6, 7, 8, 9, 10, 20, 30]; // 秒速
+// はやさに合う 乗り物・人
+const spWhoKmh = (v) => (v <= 20 ? '自転車' : v <= 100 ? '車' : '電車');
+const spWhoMpm = (v) => (v <= 80 ? '歩く人' : v <= 100 ? '走る人' : '自転車');
+const spWhoMps = (v) => (v <= 3 ? '走る人' : v <= 9 ? '自転車' : '車');
 
 // 1問: { type, level, text, unit, answer, kind（d・v・t・conv）, formula, filled, steps, params }
 function spQ(type, text, unit, answer, kind, filled, steps, params) {
   const t = SP_TYPES.find((x) => x.id === type);
   return { type, level: t.level, text, unit, answer, kind, formula: SP_F[kind] || '', filled, steps, params };
 }
+// 道のり・速さ・時間の 3つ（同じ単位の中で）。w: だれ、vs: 速さの言葉（時速 など）、du: 道のりの単位、tu: 時間の単位
+function spDvt(type, kind, w, vs, v, t, du, tu) {
+  const d = v * t;
+  if (kind === 'd') return spQ(type, w + 'が ' + vs + ' ' + v + ' ' + du + ' で ' + t + ' ' + tu + ' 進みました。道のりは 何 ' + du + '？', du, d, 'd', v + ' × ' + t, [v + ' × ' + t + ' ＝ ' + d], { v, t });
+  if (kind === 'v') return spQ(type, w + 'が ' + d + ' ' + du + ' を ' + t + ' ' + tu + 'で 進みました。' + vs + ' 何 ' + du + '？', du, v, 'v', d + ' ÷ ' + t, [d + ' ÷ ' + t + ' ＝ ' + v], { d, t });
+  return spQ(type, w + 'が ' + vs + ' ' + v + ' ' + du + ' で ' + d + ' ' + du + ' 進むと、何 ' + tu + ' かかる？', tu, t, 't', d + ' ÷ ' + v, [d + ' ÷ ' + v + ' ＝ ' + t], { d, v });
+}
+const spKmh = (type, kind) => (rng) => {
+  const v = spPick(rng, SP_KMH);
+  return spDvt(type, kind, spWhoKmh(v), '時速', v, spPick(rng, SP_T_SMALL), 'km', '時間');
+};
+const spMpm = (type, kind) => (rng) => {
+  const v = spPick(rng, SP_MPM);
+  return spDvt(type, kind, spWhoMpm(v), '分速', v, spPick(rng, SP_T_MID), 'm', '分');
+};
+const spMps = (type, kind) => (rng) => {
+  const v = spPick(rng, SP_MPS);
+  return spDvt(type, kind, spWhoMps(v), '秒速', v, spPick(rng, SP_T_MID), 'm', '秒');
+};
+const spFast = (type, kind) => (rng) => {
+  const plane = rng.int(2) === 1;
+  const v = plane ? spPick(rng, [800, 900]) : spPick(rng, [200, 300]);
+  const t = plane ? spPick(rng, SP_T_SMALL) : spPick(rng, [2, 3, 4, 5]);
+  return spDvt(type, kind, plane ? '飛行機' : '新かん線', '時速', v, t, 'km', '時間');
+};
 
 const SP_GEN = {
-  d_kmh(rng) {
-    const s = spPick(rng, SP_RIDE);
-    const v = spR(rng, s.lo, s.hi);
-    const t = spR(rng, 2, 5);
-    return spQ('d_kmh', s.n + 'が 時速 ' + v + ' km で ' + t + ' 時間 走りました。道のりは 何 km？', 'km', v * t, 'd', v + ' × ' + t, [v + ' × ' + t + ' ＝ ' + v * t], { v, t });
+  d_kmh: spKmh('d_kmh', 'd'),
+  v_kmh: spKmh('v_kmh', 'v'),
+  t_kmh: spKmh('t_kmh', 't'),
+  d_mpm: spMpm('d_mpm', 'd'),
+  v_mpm: spMpm('v_mpm', 'v'),
+  t_mpm: spMpm('t_mpm', 't'),
+  d_mps: spMps('d_mps', 'd'),
+  v_mps: spMps('v_mps', 'v'),
+  t_mps: spMps('t_mps', 't'),
+  d_fast: spFast('d_fast', 'd'),
+  t_fast: spFast('t_fast', 't'),
+  // 上級: 時速と ○分（60 分を 6・4・3・2 つに 分けた 1つ分）
+  d_kmh_min(rng) {
+    const t = spPick(rng, [10, 15, 20, 30]);
+    const k = SP_H_MIN / t;
+    const a = spPick(rng, { 6: [5, 10, 20], 4: [5, 6, 7, 8, 9, 10, 20, 30], 3: [7, 8, 9, 10, 20, 30, 40], 2: [10, 20, 30, 40, 50, 60] }[k]);
+    const v = a * k;
+    return spQ('d_kmh_min', spWhoKmh(v) + 'が 時速 ' + v + ' km で ' + t + ' 分 進みました。道のりは 何 km？', 'km', a, 'd', v + ' ÷ ' + k,
+      ['時速 ' + v + ' km は、' + SP_H_MIN + ' 分で ' + v + ' km', SP_H_MIN + ' ÷ ' + t + ' ＝ ' + k + '（' + t + ' 分は ' + SP_H_MIN + ' 分を ' + k + 'つに 分けた 1つ分）', v + ' ÷ ' + k + ' ＝ ' + a], { v, t });
   },
-  v_kmh(rng) {
-    const s = spPick(rng, SP_RIDE);
-    const v = spR(rng, s.lo, s.hi);
-    const t = spR(rng, 2, 5);
-    const d = v * t;
-    return spQ('v_kmh', s.n + 'が ' + d + ' km を ' + t + ' 時間で 走りました。時速 何 km？', 'km', v, 'v', d + ' ÷ ' + t, [d + ' ÷ ' + t + ' ＝ ' + v], { d, t });
+  // 上級: ○時間30分（30 分は 1時間の 半分）
+  d_half(rng) {
+    const v = spPick(rng, [20, 40, 60, 80, 100]);
+    const w = spPick(rng, [0, 1, 2, 3, 4]);
+    const half = v / 2;
+    const ans = v * w + half;
+    const ts = (w > 0 ? w + ' 時間 ' : '') + '30 分';
+    const steps = ['30 分は 1 時間の 半分。半分の 時間なら 道のりも 半分'].concat(w > 0
+      ? [v + ' × ' + w + ' ＝ ' + v * w + ' km（' + w + ' 時間ぶん）', v + ' ÷ 2 ＝ ' + half + ' km（30 分ぶん）', v * w + ' ＋ ' + half + ' ＝ ' + ans]
+      : [v + ' ÷ 2 ＝ ' + ans]);
+    return spQ('d_half', spWhoKmh(v) + 'が 時速 ' + v + ' km で ' + ts + ' 進みました。道のりは 何 km？', 'km', ans, 'd', w > 0 ? v + ' × ' + w + ' ＋ ' + v + ' ÷ 2' : v + ' ÷ 2', steps, { v, w });
   },
-  t_kmh(rng) {
-    const s = spPick(rng, SP_RIDE);
-    const v = spR(rng, s.lo, s.hi);
-    const t = spR(rng, 2, 5);
-    const d = v * t;
-    return spQ('t_kmh', s.n + 'が 時速 ' + v + ' km で ' + d + ' km 走ると、何 時間 かかる？', '時間', t, 't', d + ' ÷ ' + v, [d + ' ÷ ' + v + ' ＝ ' + t], { d, v });
+  // 上級: 歩いて、そのあと 走る（自転車）
+  two_legs(rng) {
+    const v1 = spPick(rng, [50, 60, 70, 80]);
+    const t1 = spPick(rng, [2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    const v2 = spPick(rng, [100, 200]);
+    const t2 = spPick(rng, [2, 3, 4, 5]);
+    const ans = v1 * t1 + v2 * t2;
+    return spQ('two_legs', '分速 ' + v1 + ' m で ' + t1 + ' 分 歩いて、そのあと ' + (v2 === 100 ? '走って' : '自転車で') + ' 分速 ' + v2 + ' m で ' + t2 + ' 分 進みました。全部で 何 m？', 'm', ans, 'd',
+      v1 + ' × ' + t1 + ' ＋ ' + v2 + ' × ' + t2, [v1 + ' × ' + t1 + ' ＝ ' + v1 * t1 + ' m（歩いた）', v2 + ' × ' + t2 + ' ＝ ' + v2 * t2 + ' m', v1 * t1 + ' ＋ ' + v2 * t2 + ' ＝ ' + ans], { v1, t1, v2, t2 });
   },
-  d_mpm(rng) {
-    const v = spPick(rng, SP_WALK);
-    const t = spR(rng, 5, 20);
-    return spQ('d_mpm', '分速 ' + v + ' m で ' + t + ' 分 歩きました。道のりは 何 m？', 'm', v * t, 'd', v + ' × ' + t, [v + ' × ' + t + ' ＝ ' + v * t], { v, t });
+  // 上級: 道のりと 時間が ちがう 2台を くらべる（道のりが 長いほうが 速いとは かぎらない）
+  compare(rng) {
+    let va;
+    let vb;
+    do {
+      va = spPick(rng, [30, 40, 50, 60, 70, 80, 90]);
+      vb = spPick(rng, [30, 40, 50, 60, 70, 80, 90]);
+    } while (va === vb);
+    const ta = spPick(rng, [2, 3, 4, 5]);
+    let tb;
+    do tb = spPick(rng, [2, 3, 4, 5]);
+    while (tb === ta);
+    const da = va * ta;
+    const db = vb * tb;
+    const ans = Math.max(va, vb);
+    return spQ('compare', '赤い車は ' + da + ' km を ' + ta + ' 時間、青い車は ' + db + ' km を ' + tb + ' 時間で 走りました。速いほうの 時速は 何 km？', 'km', ans, 'v',
+      da + ' ÷ ' + ta + ' と ' + db + ' ÷ ' + tb, ['赤い車: ' + da + ' ÷ ' + ta + ' ＝ ' + va + '（時速 ' + va + ' km）', '青い車: ' + db + ' ÷ ' + tb + ' ＝ ' + vb + '（時速 ' + vb + ' km）', '速いのは ' + (va > vb ? '赤い車' : '青い車') + '。時速 ' + ans + ' km'], { da, ta, db, tb });
   },
+  // ---------- なおし方 特訓（級 4） ----------
   conv_t(rng) {
-    const h = spR(rng, 2, 10);
     const w = rng.int(3);
     if (w === 2) {
-      const hh = spR(rng, 1, 5);
-      const mm = spPick(rng, [10, 15, 20, 30, 40, 45, 50]);
+      const hh = spR(rng, 1, 4);
+      const mm = spPick(rng, [10, 20, 30, 40, 50]);
       const ans = hh * SP_H_MIN + mm;
-      return spQ('conv_t', hh + ' 時間 ' + mm + ' 分は 何 分？', '分', ans, 'conv', hh + ' × ' + SP_H_MIN + ' ＋ ' + mm, [hh + ' 時間 ＝ ' + hh * SP_H_MIN + ' 分', hh * SP_H_MIN + ' ＋ ' + mm + ' ＝ ' + ans], { h: hh, mm, dir: 'hm2m' });
+      return spQ('conv_t', hh + ' 時間 ' + mm + ' 分は 何 分？', '分', ans, 'conv', hh + ' × ' + SP_H_MIN + ' ＋ ' + mm, [hh + ' × ' + SP_H_MIN + ' ＝ ' + hh * SP_H_MIN + '（' + hh + ' 時間）', hh * SP_H_MIN + ' ＋ ' + mm + ' ＝ ' + ans], { h: hh, mm, dir: 'hm2m' });
     }
+    const h = spPick(rng, SP_T_SMALL);
     if (w === 0) return spQ('conv_t', h + ' 時間は 何 分？', '分', h * SP_H_MIN, 'conv', h + ' × ' + SP_H_MIN, ['1 時間 ＝ ' + SP_H_MIN + ' 分', h + ' × ' + SP_H_MIN + ' ＝ ' + h * SP_H_MIN], { h, dir: 'h2m' });
     const m = h * SP_H_MIN;
     return spQ('conv_t', m + ' 分は 何 時間？', '時間', h, 'conv', m + ' ÷ ' + SP_H_MIN, ['1 時間 ＝ ' + SP_H_MIN + ' 分', m + ' ÷ ' + SP_H_MIN + ' ＝ ' + h], { m, dir: 'm2h' });
   },
+  m_km(rng) {
+    const km = spPick(rng, [2, 3, 4, 5, 6, 7, 8, 9, 10, 20, 30, 50]);
+    const m = km * SP_KM_M;
+    if (rng.int(2) === 1) return spQ('m_km', '道のり ' + km + ' km は、何 m？', 'm', m, 'conv', km + ' × ' + SP_KM_M, ['1 km ＝ ' + SP_KM_M + ' m', km + ' × ' + SP_KM_M + ' ＝ ' + m], { km, dir: 'km2m' });
+    return spQ('m_km', '道のり ' + m + ' m は、何 km？', 'km', km, 'conv', m + ' ÷ ' + SP_KM_M, ['1 km ＝ ' + SP_KM_M + ' m', m + ' ÷ ' + SP_KM_M + ' ＝ ' + km], { m, dir: 'm2km' });
+  },
   mpm_to_mph(rng) {
-    const v = 10 * spR(rng, 5, 30);
+    const v = spPick(rng, SP_MPM);
     const ans = v * SP_H_MIN;
-    return spQ('mpm_to_mph', spWho((ans) / SP_KM_M) + 'が 分速 ' + v + ' m で 進みます。1 時間では 何 m 進む？', 'm', ans, 'conv', v + ' × ' + SP_H_MIN,
+    return spQ('mpm_to_mph', spWhoMpm(v) + 'が 分速 ' + v + ' m で 進みます。1 時間では 何 m 進む？', 'm', ans, 'conv', v + ' × ' + SP_H_MIN,
       ['1 時間 ＝ ' + SP_H_MIN + ' 分', v + ' × ' + SP_H_MIN + ' ＝ ' + ans], { v });
   },
-  m_km(rng) {
-    const km = spR(rng, 2, 30);
-    const m = km * SP_KM_M;
-    return spQ('m_km', '道のり ' + m + ' m は、何 km？', 'km', km, 'conv', m + ' ÷ ' + SP_KM_M, ['1 km ＝ ' + SP_KM_M + ' m', m + ' ÷ ' + SP_KM_M + ' ＝ ' + km], { m });
-  },
   mps_to_mpm(rng) {
-    const v = spR(rng, 1, 25);
+    const v = spPick(rng, SP_MPS);
     const ans = v * SP_MIN_S;
-    return spQ('mps_to_mpm', spWho((v * SP_H_S) / SP_KM_M) + 'が 秒速 ' + v + ' m で 進みます。分速 何 m？', 'm', ans, 'conv', v + ' × ' + SP_MIN_S,
+    return spQ('mps_to_mpm', spWhoMps(v) + 'が 秒速 ' + v + ' m で 進みます。分速 何 m？', 'm', ans, 'conv', v + ' × ' + SP_MIN_S,
       ['1 分 ＝ ' + SP_MIN_S + ' 秒', v + ' × ' + SP_MIN_S + ' ＝ ' + ans], { v });
   },
   mpm_to_mps(rng) {
-    const k = spR(rng, 1, 25);
+    const k = spPick(rng, SP_MPS);
     const v = k * SP_MIN_S;
-    return spQ('mpm_to_mps', spWho((v * SP_H_MIN) / SP_KM_M) + 'が 分速 ' + v + ' m で 進みます。秒速 何 m？', 'm', k, 'conv', v + ' ÷ ' + SP_MIN_S,
+    return spQ('mpm_to_mps', spWhoMps(k) + 'が 分速 ' + v + ' m で 進みます。秒速 何 m？', 'm', k, 'conv', v + ' ÷ ' + SP_MIN_S,
       ['1 分 ＝ ' + SP_MIN_S + ' 秒', v + ' ÷ ' + SP_MIN_S + ' ＝ ' + k], { v });
   },
-  d_kmh_min(rng) {
-    const t = spPick(rng, [10, 12, 15, 20, 30]); // 60 を わり切る分
-    const k = SP_H_MIN / t;
-    const v = k * spR(rng, Math.ceil(30 / k), Math.floor(90 / k)); // 車の時速（k の倍数）
-    const ans = (v * t) / SP_H_MIN;
-    return spQ('d_kmh_min', '車が 時速 ' + v + ' km で ' + t + ' 分 走りました。道のりは 何 km？', 'km', ans, 'd', v + ' ÷ ' + k,
-      ['時速 ' + v + ' km は、' + SP_H_MIN + ' 分で ' + v + ' km', t + ' 分は ' + SP_H_MIN + ' 分の ' + k + '分の1', v + ' ÷ ' + k + ' ＝ ' + ans], { v, t });
-  },
   mpm_to_kmh(rng) {
-    const v = 50 * spR(rng, 1, 30);
+    const v = spPick(rng, [50, 100, 200, 300, 400, 500, 1000]);
     const m = v * SP_H_MIN;
     const ans = m / SP_KM_M;
-    return spQ('mpm_to_kmh', spWho(ans) + 'が 分速 ' + v + ' m で 進みます。時速 何 km？', 'km', ans, 'conv', v + ' × ' + SP_H_MIN + ' ÷ ' + SP_KM_M,
-      ['1 時間（' + SP_H_MIN + ' 分）で ' + v + ' × ' + SP_H_MIN + ' ＝ ' + m + ' m', m + ' m ＝ ' + ans + ' km'], { v });
+    const w = v <= 50 ? '歩く人' : v <= 100 ? '走る人' : v <= 300 ? '自転車' : '車';
+    return spQ('mpm_to_kmh', w + 'が 分速 ' + v + ' m で 進みます。時速 何 km？', 'km', ans, 'conv', v + ' × ' + SP_H_MIN + ' ÷ ' + SP_KM_M,
+      ['1 時間 ＝ ' + SP_H_MIN + ' 分。' + v + ' × ' + SP_H_MIN + ' ＝ ' + m + '（1 時間で ' + m + ' m）', m + ' ÷ ' + SP_KM_M + ' ＝ ' + ans + '（' + m + ' m ＝ ' + ans + ' km）'], { v });
   },
   kmh_to_mpm(rng) {
-    const v = 3 * spR(rng, 1, 30);
+    const v = spPick(rng, [3, 6, 12, 18, 24, 30, 36, 42, 48, 54, 60, 120]);
     const m = v * SP_KM_M;
     const ans = m / SP_H_MIN;
-    return spQ('kmh_to_mpm', spWho(v) + 'が 時速 ' + v + ' km で 進みます。分速 何 m？', 'm', ans, 'conv', v + ' × ' + SP_KM_M + ' ÷ ' + SP_H_MIN,
-      [v + ' km ＝ ' + m + ' m', m + ' ÷ ' + SP_H_MIN + ' ＝ ' + ans], { v });
+    const w = v <= 6 ? '歩く人' : v <= 18 ? '自転車' : v <= 60 ? '車' : '電車';
+    return spQ('kmh_to_mpm', w + 'が 時速 ' + v + ' km で 進みます。分速 何 m？', 'm', ans, 'conv', v + ' × ' + SP_KM_M + ' ÷ ' + SP_H_MIN,
+      [v + ' × ' + SP_KM_M + ' ＝ ' + m + '（' + v + ' km ＝ ' + m + ' m）', m + ' ÷ ' + SP_H_MIN + ' ＝ ' + ans + '（1 時間 ＝ ' + SP_H_MIN + ' 分）'], { v });
   },
-  t_mpm_km(rng) {
-    let v;
-    let d;
-    do {
-      v = spPick(rng, [50, 60, 75, 80, 100, 125, 150, 200, 250]);
-      d = spR(rng, 1, 5);
-    } while ((d * SP_KM_M) % v !== 0);
-    const ans = (d * SP_KM_M) / v;
-    return spQ('t_mpm_km', '分速 ' + v + ' m で ' + d + ' km 進むと、何 分 かかる？', '分', ans, 't', d * SP_KM_M + ' ÷ ' + v,
-      [d + ' km ＝ ' + d * SP_KM_M + ' m', d * SP_KM_M + ' ÷ ' + v + ' ＝ ' + ans], { v, d });
-  },
+  // 時速 → 分速 → 秒速（÷60 を 2回）
   kmh_to_mps(rng) {
-    const k = spR(rng, 1, 15);
-    const v = (SP_H_S * 5 * k) / SP_KM_M; // 18 の倍数（整数で計算）
-    const ans = (v * SP_KM_M) / SP_H_S;
-    return spQ('kmh_to_mps', spWho(v) + 'が 時速 ' + v + ' km で 進みます。秒速 何 m？', 'm', ans, 'conv', v + ' × ' + SP_KM_M + ' ÷ ' + SP_H_S,
-      [v + ' km ＝ ' + v * SP_KM_M + ' m', '1 時間 ＝ ' + SP_H_MIN + ' × ' + SP_MIN_S + ' ＝ ' + SP_H_S + ' 秒', v * SP_KM_M + ' ÷ ' + SP_H_S + ' ＝ ' + ans], { v });
+    const v = spPick(rng, [18, 36, 54, 72, 180, 360]);
+    const m = v * SP_KM_M;
+    const mpm = m / SP_H_MIN;
+    const ans = mpm / SP_MIN_S;
+    const w = v <= 18 ? '自転車' : v <= 72 ? '車' : '新かん線';
+    return spQ('kmh_to_mps', w + 'が 時速 ' + v + ' km で 進みます。秒速 何 m？', 'm', ans, 'conv', v + ' × ' + SP_KM_M + ' ÷ ' + SP_H_MIN + ' ÷ ' + SP_MIN_S,
+      [v + ' × ' + SP_KM_M + ' ＝ ' + m + '（' + v + ' km ＝ ' + m + ' m）', m + ' ÷ ' + SP_H_MIN + ' ＝ ' + mpm + '（分速 ' + mpm + ' m）', mpm + ' ÷ ' + SP_MIN_S + ' ＝ ' + ans + '（秒速 ' + ans + ' m）'], { v });
   },
+  // 秒速 → 分速 → 時速（×60 を 2回）
   mps_to_kmh(rng) {
-    const v = 5 * spR(rng, 1, 15);
-    const m = v * SP_H_S;
-    const ans = m / SP_KM_M;
-    return spQ('mps_to_kmh', spWho(ans) + 'が 秒速 ' + v + ' m で 進みます。時速 何 km？', 'km', ans, 'conv', v + ' × ' + SP_H_S + ' ÷ ' + SP_KM_M,
-      ['1 時間 ＝ ' + SP_H_S + ' 秒', v + ' × ' + SP_H_S + ' ＝ ' + m + ' m', m + ' m ＝ ' + ans + ' km'], { v });
-  },
-  t_kmh_min(rng) {
-    let v;
-    let d;
-    do {
-      v = spPick(rng, [3, 6, 12, 15, 30, 36, 45, 48, 60]);
-      d = spR(rng, 1, 12);
-    } while ((d * SP_H_MIN) % v !== 0 || (d * SP_H_MIN) / v < 10 || (d * SP_H_MIN) / v > 120);
-    const mpm = (v * SP_KM_M) / SP_H_MIN;
-    const ans = (d * SP_H_MIN) / v;
-    return spQ('t_kmh_min', '時速 ' + v + ' km で ' + d + ' km 進むと、何 分 かかる？', '分', ans, 't', d * SP_KM_M + ' ÷ ' + mpm,
-      [d + ' km ＝ ' + d * SP_KM_M + ' m', '時速 ' + v + ' km ＝ 分速 ' + mpm + ' m', d * SP_KM_M + ' ÷ ' + mpm + ' ＝ ' + ans], { v, d });
-  },
-  two_legs(rng) {
-    const v1 = spPick(rng, SP_WALK);
-    const v2 = spPick(rng, [90, 100, 120, 150]);
-    const t1 = spR(rng, 5, 15);
-    const t2 = spR(rng, 3, 10);
-    const ans = v1 * t1 + v2 * t2;
-    return spQ('two_legs', '分速 ' + v1 + ' m で ' + t1 + ' 分 歩いて、そのあと 分速 ' + v2 + ' m で ' + t2 + ' 分 走りました。全部で 何 m？', 'm', ans, 'd', v1 + ' × ' + t1 + ' ＋ ' + v2 + ' × ' + t2,
-      [v1 + ' × ' + t1 + ' ＝ ' + v1 * t1, v2 + ' × ' + t2 + ' ＝ ' + v2 * t2, v1 * t1 + ' ＋ ' + v2 * t2 + ' ＝ ' + ans], { v1, t1, v2, t2 });
-  },
-  d_dec_h(rng) {
-    const v = 2 * spR(rng, 10, 40); // 偶数
-    const tt = spPick(rng, [5, 15, 25]); // 時間の 10倍（0.5・1.5・2.5）
-    const ts = Math.floor(tt / 10) + '.' + (tt % 10);
-    const ans = (v * tt) / 10;
-    return spQ('d_dec_h', '車が 時速 ' + v + ' km で ' + ts + ' 時間 走りました。道のりは 何 km？', 'km', ans, 'd', v + ' × ' + ts,
-      (Math.floor(tt / 10) > 0
-        ? [v + ' × ' + Math.floor(tt / 10) + ' ＝ ' + v * Math.floor(tt / 10), '0.5 時間は 1 時間の 半分なので ' + v + ' ÷ 2 ＝ ' + v / 2, v * Math.floor(tt / 10) + ' ＋ ' + v / 2 + ' ＝ ' + ans]
-        : ['0.5 時間は 1 時間の 半分なので ' + v + ' ÷ 2 ＝ ' + ans]), { v, tt });
+    const v = spPick(rng, [5, 10, 15, 20, 50, 100]);
+    const mpm = v * SP_MIN_S;
+    const mph = mpm * SP_H_MIN;
+    const ans = mph / SP_KM_M;
+    const w = v <= 5 ? '自転車' : v <= 20 ? '車' : '新かん線';
+    return spQ('mps_to_kmh', w + 'が 秒速 ' + v + ' m で 進みます。時速 何 km？', 'km', ans, 'conv', v + ' × ' + SP_MIN_S + ' × ' + SP_H_MIN + ' ÷ ' + SP_KM_M,
+      [v + ' × ' + SP_MIN_S + ' ＝ ' + mpm + '（分速 ' + mpm + ' m）', mpm + ' × ' + SP_H_MIN + ' ＝ ' + mph + '（1 時間で ' + mph + ' m）', mph + ' ÷ ' + SP_KM_M + ' ＝ ' + ans + '（時速 ' + ans + ' km）'], { v });
   },
 };
 
@@ -4009,7 +4033,7 @@ function spMakeSet(rng, level, n) {
   const of = (lv) => SP_TYPES.filter((t) => t.level === lv).map((t) => t.id);
   if (level === 5) return spRealSet(rng, size); // 身近な はやさ（4択）
   if (level === 4) {
-    // なおし方 特訓: 直す問題だけを、やさしい順に（時間の部分だけ → km と m も）
+    // なおし方 特訓: 直す問題だけを、やさしい順に（時間と分・km と m → 時速・分速・秒速）
     const out = [];
     const seen = new Set();
     while (out.length < size) {
@@ -4045,43 +4069,44 @@ function spStatus(stats, type) {
 
 // ---------- 身近な はやさ（級 5。D-059）: 4択。options の先頭が正解（出すときに並べかえる） ----------
 // 物の はやさは 資料で確かめた値（src）。「およそ」の答えは、選択肢の差を 10倍ほど あける
+// D-060: ヒントと説明の 計算は 暗算で できる数に（くわしい わり算は「見当」で 考える）
 const SP_REAL = [
   { id: 'S1', text: '東海道新かん線の 最高速度は、時速 285 □', options: ['km', 'm', 'cm', 'mm'], hint: '285 m だと、歩くより 少し速いくらい。',
     explain: '新かん線は 時速 285 km。1時間で 285 km 進む はやさ。', src: '東海道新幹線の最高速度 285 km/h（報道・JR東海の発表）' },
   { id: 'S2', text: 'のぞみは 東京から 新大阪までの 約 552 km を、いちばん速い列車で 2時間22分で 走ります。平均の 時速は およそ 何 km？', options: ['約 230 km', '約 23 km', '約 2300 km', '約 552 km'],
-    hint: '2時間22分は 2時間半より 少し短い。552 ÷ 2.5 くらいで 見当を つけよう。', explain: '552 km ÷ 2時間22分 で、時速 およそ 230 km（233 km くらい）。',
+    hint: '時速 200 km なら、2時間半で 500 km。552 km を 2時間半より 短い時間で 走るから、それより 少し 速い。', explain: '時速 200 km より 少し 速くて、およそ 230 km。',
     src: '東京→新大阪 最速 2時間22分（乗りかえ案内）、552.6 km（国土交通省の料金表のキロ数）' },
-  { id: 'S3', text: '東京から 新大阪まで 約 550 km。時速 220 km で 走ると、何時間 何分 かかる？', options: ['2時間30分', '25時間', '2時間20分', '3時間'],
-    hint: '550 ÷ 220 を 計算しよう。0.5 時間は 何分？', explain: '550 ÷ 220 ＝ 2.5 時間 ＝ 2時間30分。', src: '問題文で数を決めている' },
-  { id: 'S4', text: '国際宇宙ステーションは 秒速 約 7.7 km で 飛んでいます。時速だと およそ 何 km？', options: ['約 28000 km', '約 2800 km', '約 280000 km', '約 770 km'],
-    hint: '1時間は 3600 秒。7.7 × 3600 を 考えよう。', explain: '7.7 × 3600 ＝ 27720。時速 およそ 28000 km。新かん線の 100倍くらい！',
+  { id: 'S3', text: '新かん線が 時速 200 km で 600 km 走ると、何時間 かかる？', options: ['3時間', '30時間', '2時間', '6時間'],
+    hint: '1時間で 200 km。600 km は 200 km の 何こ分？', explain: '600 ÷ 200 ＝ 3。3時間。', src: '問題文で数を決めている' },
+  { id: 'S4', text: '国際宇宙ステーションは 秒速 約 8 km で 飛んでいます。1分で およそ 何 km 進む？', options: ['約 480 km', '約 48 km', '約 4800 km', '約 8 km'],
+    hint: '1分 ＝ 60 秒。1秒で 8 km。', explain: '8 × 60 ＝ 480。1分で およそ 480 km。東京から 大阪くらいまで 1分で 行ける！',
     src: '秒速 約 7.7 km（解説記事。JAXA の資料では 約 90 分で 地球を 1周）' },
   { id: 'S5', text: '国際宇宙ステーションは 約 90 分で 地球を 1周します。1日（24 時間）で 何周 する？', options: ['16周', '1周', '160周', '4周'],
-    hint: '24 時間は 何分？ それを 90 で わろう。', explain: '24 時間 ＝ 1440 分。1440 ÷ 90 ＝ 16周。',
+    hint: '90 分 ＝ 1時間半。3時間で 2周。24 時間は 3時間の 何こ分？', explain: '3 × 8 ＝ 24 なので、24 時間で 2 × 8 ＝ 16周。',
     src: 'JAXA の資料（約 90 分で 地球を 1周）' },
-  { id: 'S6', text: 'プロの 男子テニス選手の サーブは 時速 約 200 km。秒速だと およそ 何 m？', options: ['約 56 m', '約 5.6 m', '約 560 m', '約 200 m'],
-    hint: '200 km ＝ 200000 m。1時間は 3600 秒。', explain: '200000 ÷ 3600 で、秒速 およそ 56 m。1秒で 25 m プールの 2倍より 長く 進む！',
-    src: '男子の ファーストサーブの 平均は 時速 190〜200 km くらい（解説記事）' },
+  { id: 'S6', text: 'テニスの 速い サーブは 時速 約 180 km。秒速だと およそ 何 m？', options: ['約 50 m', '約 5 m', '約 500 m', '約 180 m'],
+    hint: '180 km ＝ 180000 m。60 で わると 分速、もう一度 60 で わると 秒速。', explain: '180000 ÷ 60 ＝ 3000（分速 3000 m）。3000 ÷ 60 ＝ 50（秒速 50 m）。1秒で 25 m プールの 2倍！',
+    src: '問題文で数を決めている（男子の ファーストサーブの 平均は 時速 190〜200 km くらい。解説記事）' },
   { id: 'S7', text: 'テニスで いちばん速い サーブの 記録は、時速 約 263 □', options: ['km', 'm', 'cm', 'mm'], hint: '時速 263 m だと、アリより おそいかも。',
     explain: '2012年の 記録で 時速 約 263 km（263.4 km）。', src: 'Sam Groth の 263.4 km/h（2012年。解説記事）' },
-  { id: 'S8', text: '秒速 60 m（時速 216 km）の サーブが、テニスコートの 長さ 約 24 m を 進むのに かかる時間は？', options: ['0.4 秒', '4 秒', '0.04 秒', '40 秒'],
-    hint: '24 ÷ 60 を 考えよう。1秒より ずっと短い。', explain: '24 ÷ 60 ＝ 0.4 秒。まばたきくらいの 時間！', src: 'コートの長さ 23.77 m（ITF の寸法）。問題文で数を決めている' },
-  { id: 'S9', text: '世界一 速い アリ（さばくの シルバーアリ）は 秒速 約 85 cm。1分で 何 m 進む？', options: ['51 m', '5.1 m', '510 m', '85 m'],
-    hint: '1分は 60 秒。85 × 60 ＝ 何 cm？', explain: '85 × 60 ＝ 5100 cm ＝ 51 m。アリにしては とても速い！',
+  { id: 'S8', text: '秒速 50 m の サーブが、25 m 進むのに かかる時間は？', options: ['0.5 秒', '5 秒', '0.05 秒', '50 秒'],
+    hint: '1秒で 50 m。25 m は 50 m の 半分。', explain: '道のりが 半分なので、時間も 1秒の 半分で 0.5 秒。まばたきくらいの 時間！', src: 'テニスコートの長さ 約 24 m（ITF の寸法 23.77 m）。問題文で数を決めている' },
+  { id: 'S9', text: '世界一 速い アリ（さばくの シルバーアリ）は 秒速 約 85 cm。1分で およそ 何 m 進む？', options: ['約 50 m', '約 5 m', '約 500 m', '約 85 m'],
+    hint: '85 cm は 1 m より 少し 短い。1分 ＝ 60 秒。1秒で 1 m なら 1分で 60 m。', explain: '1分で 60 m より 少し 短くて、およそ 50 m（くわしく 計算すると 51 m）。アリにしては とても速い！',
     src: 'サハラシルバーアリ 秒速 85.5 cm（ウルム大学の研究の報道）' },
   { id: 'S10', text: 'わたり鳥の オオソリハシシギは、アラスカから タスマニアまで 13560 km を 11日間 休まずに 飛びました。1日に およそ 何 km？', options: ['約 1200 km', '約 120 km', '約 12000 km', '約 12 km'],
-    hint: '13560 ÷ 11 で 見当を つけよう。', explain: '13560 ÷ 11 で、1日 およそ 1200 km（1233 km くらい）。東京から 鹿児島より 遠い きょり！',
+    hint: '13560 km は 約 13000 km、11日は 約 10日。13000 ÷ 10 ＝ 1300。', explain: '1日 およそ 1200 km（1233 km くらい）。東京から 鹿児島より 遠い きょり！',
     src: '2022年の 13,560 km・11日間の ノンストップ飛行（報道）' },
-  { id: 'S11', text: 'オオソリハシシギは 13560 km を 約 265 時間（11日と 1時間）で 飛びました。時速は およそ 何 km？', options: ['約 50 km', '約 5 km', '約 500 km', '約 1200 km'],
-    hint: '13560 ÷ 265 で 見当を つけよう。', explain: '13560 ÷ 265 で、時速 およそ 50 km（51 km くらい）。車くらいの はやさで 休まず 飛んだ！',
+  { id: 'S11', text: 'オオソリハシシギは 休まずに 飛びつづけて、1日に 約 1200 km 進みました。時速は およそ 何 km？', options: ['約 50 km', '約 5 km', '約 500 km', '約 1200 km'],
+    hint: '1日 ＝ 24 時間。時速 50 km なら、20 時間で 50 × 20 ＝ 1000 km、4 時間で 50 × 4 ＝ 200 km。', explain: '1000 ＋ 200 ＝ 1200 なので、時速 およそ 50 km。車くらいの はやさで 休まず 飛んだ！',
     src: '2022年の 13,560 km・11日と 1時間の ノンストップ飛行（報道）' },
   { id: 'S12', text: '車が 時速 60 km で 走ると、1分で 何 km 進む？', options: ['1 km', '60 km', '6 km', '0.1 km'],
-    hint: '1時間は 60 分。60 km を 60 で わろう。', explain: '60 ÷ 60 ＝ 1 km。時速 60 km は 分速 1 km。', src: '問題文で数を決めている' },
+    hint: '1時間は 60 分。60 km を 60 で わろう。', explain: '60 ÷ 60 ＝ 1。1分で 1 km。', src: '問題文で数を決めている' },
   { id: 'S13', text: '高速道路を 時速 100 km で 2時間30分 走ると、何 km？', options: ['250 km', '230 km', '25 km', '2500 km'],
-    hint: '2時間30分 ＝ 2.5 時間。', explain: '100 × 2.5 ＝ 250 km。', src: '問題文で数を決めている' },
-  { id: 'S14', text: '人が 歩く 速さを 分速 80 m とすると、新かん線（時速 285 km）は 人の およそ 何倍 速い？', options: ['約 60倍', '約 6倍', '約 600倍', '約 3.5倍'],
-    hint: '時速 285 km は 分速 何 m？ それを 80 で わろう。', explain: '285000 ÷ 60 ＝ 分速 4750 m。4750 ÷ 80 で、およそ 60倍。',
-    src: '歩く速さ 分速 80 m（問題文で決めている）、新幹線 285 km/h' },
+    hint: '2時間で 何 km？ 30 分は 1時間の 半分。', explain: '100 × 2 ＝ 200、100 ÷ 2 ＝ 50、200 ＋ 50 ＝ 250 km。', src: '問題文で数を決めている' },
+  { id: 'S14', text: '人が 歩く 速さを 時速 約 5 km とすると、新かん線（時速 約 300 km）は 人の およそ 何倍 速い？', options: ['約 60倍', '約 6倍', '約 600倍', '約 3倍'],
+    hint: '300 は 5 の 何倍？ 30 ÷ 5 ＝ 6 を 使おう。', explain: '300 ÷ 5 ＝ 60。およそ 60倍。',
+    src: '歩く速さ 時速 約 5 km（問題文で決めている）、新幹線 285 km/h' },
 ];
 const SP_REAL_SIZE = 5;
 
@@ -5533,14 +5558,14 @@ function uiSpeed() {
   let tip = '';
   if (pl.spFb === 'invalid') tip = '数字で入れてね。';
   else if (pl.spFb === 'ng') {
-    // まちがえたときの手がかり（級で ちがう）
-    if (pl.level === 1) tip = 'おしい！ 式は <b>' + uiEsc(q.filled) + '</b>。計算してみよう。';
-    else if (pl.level === 2) tip = 'おしい！ 図を見て、式を考えよう。' + uiSpFig(q);
+    // まちがえたときの手がかり（問題の級で ちがう。上級の 1問目は 中級の問題なので 中級の手がかり。D-060）
+    if (q.level === 1) tip = 'おしい！ 式は <b>' + uiEsc(q.filled) + '</b>。計算してみよう。';
+    else if (q.level === 2) tip = 'おしい！ 図を見て、式を考えよう。' + uiSpFig(q);
     else tip = 'おしい！ 順番に 考えよう。' + steps(q.steps.slice(0, -1));
   } else if (pl.drillHint) {
     // ヒントのボタン: 初級は 数を入れた式、中級は 図と式の形、上級と 特訓は 1つめの手順
-    if (pl.level === 1) tip = 'ヒント: 式は <b>' + uiEsc(q.filled) + '</b>';
-    else if (pl.level === 2) tip = 'ヒント' + uiSpFig(q);
+    if (q.level === 1) tip = 'ヒント: 式は <b>' + uiEsc(q.filled) + '</b>';
+    else if (q.level === 2) tip = 'ヒント' + uiSpFig(q);
     else tip = 'ヒント: ' + uiEsc(q.steps[0]);
   }
   if (tip) h += '<div class="sp-tip dock-top' + (pl.spFb === 'ng' ? ' ng' : '') + '">' + tip + '</div>';
